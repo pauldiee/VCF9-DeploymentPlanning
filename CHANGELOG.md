@@ -1,5 +1,12 @@
 # Changelog
 
+## v7.2.4 – 2026-12-03
+- **Security advisories: re-checked against Broadcom on 2026-12-03.** No new
+  VMSA after VMSA-2026-0011. Broadcom's list shows 0009 and 0011 as updated
+  on 2026-12-02, but both keep their revision (0009.1, 0011) and the VCF/VVF
+  9.x Response Matrix rows are unchanged; ESX 9.0 CVE-2026-123914/-123915 is
+  still *Patch Pending*. Only `_checked` in `web/src/data/vmsa.json` moves.
+
 ## v7.2.3 – 2026-11-24
 - **VCF 9.1.2 across the build guides (#488)**, quoted from the 9.1.2.0
   release notes (read 2026-11-24; TechDocs only, not tested):

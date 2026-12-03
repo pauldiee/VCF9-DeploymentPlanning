@@ -1,6 +1,6 @@
 {
   "_comment": "Broadcom security advisories (VMSA) that affect VCF / VVF 9.x, from VCF 9.1 GA (12 May 2026) on. Maintained by hand (#489): each row is copied from the advisory's own Response Matrix, VCF/VVF 9.x rows only (vSphere 8, VCF 5.x and Telco rows are left out). `line` is the release line the row applies to ('9.1', '9.0', '9.x' for both, null for a product on its own version scheme such as Avi or HCX). `fixed` is null while Broadcom lists 'Patch pending'. `checked` is the date the advisory text was last read.",
-  "_checked": "2026-11-24",
+  "_checked": "2026-12-03",
   "_listUrl": "https://support.broadcom.com/web/ecx/security-advisory?segment=VC",
   "_excluded": [
     { "id": "VMSA-2026-0003", "why": "VMware Fusion only" },
