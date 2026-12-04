@@ -632,16 +632,30 @@ export function parseScriptResult(data: unknown): Findings | null {
   return coerceFindings(raw);
 }
 
-/** Applies findings to the ticks: a PASS closes a still-open check with the evidence as note. */
-export function applyFindings(results: CheckResults, findings: Findings): number {
+const SCRIPT_NOTE = 'Script: ';
+
+/**
+ * Applies findings to the ticks. A PASS closes a still-open check with the evidence
+ * as note (or refreshes a tick the script set earlier). A WARN or FAIL reopens a check
+ * only when the script ticked it itself; ticks and N/A set by hand are left alone.
+ */
+export function applyFindings(results: CheckResults, findings: Findings): { ticked: number; reopened: number } {
   let ticked = 0;
+  let reopened = 0;
   for (const [id, f] of Object.entries(findings)) {
-    if (f.status === 'PASS' && !results[id]) {
-      results[id] = { status: 'done', date: f.date, note: `Script: ${f.summary}` };
-      ticked++;
+    const r = results[id];
+    const byScript = r?.status === 'done' && (r.note ?? '').startsWith(SCRIPT_NOTE);
+    if (f.status === 'PASS') {
+      if (!r || byScript) {
+        if (!r) ticked++;
+        results[id] = { status: 'done', date: f.date, note: `${SCRIPT_NOTE}${f.summary}` };
+      }
+    } else if (byScript) {
+      delete results[id];
+      reopened++;
     }
   }
-  return ticked;
+  return { ticked, reopened };
 }
 
 function findingText(f: Finding | undefined): string {

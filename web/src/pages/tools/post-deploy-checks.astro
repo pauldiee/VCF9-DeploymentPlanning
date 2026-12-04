@@ -6,6 +6,7 @@ import { GROUPS, SCOPES, defaultScopes, selectedChecks, inlineHtml } from '../..
 const docHref = withBase('docs/43-post-deploy-checks/');
 const testPlanHref = withBase('tools/test-plan/');
 const scriptHref = withBase('scripts/Test-VCFPostDeploy.ps1');
+const jumpHostHref = withBase('docs/42-jump-host-powershell/');
 
 // Pre-render the default scope so the list is readable (and indexable) before the
 // client script swaps in the saved scope and ticks.
@@ -33,17 +34,62 @@ const initial = selectedChecks(defaultScopes());
     </header>
 
     <section class="pdc__scriptbox" aria-labelledby="scriptHead">
-      <h2 id="scriptHead" class="pdc__scopehead">Run the script</h2>
+      <h2 id="scriptHead" class="pdc__scopehead">Run the script first (optional)</h2>
       <p>
-        The checks marked <span class="pdc__scripttag">Script</span> are read from vCenter by
-        <a href={scriptHref} download><code>Test-VCFPostDeploy.ps1</code></a> (read-only, PowerShell 7.4 and PowerCLI;
-        run it from the jump host against every vCenter):
+        Eight checks, marked <span class="pdc__scripttag">Script</span>, can be read from vCenter in
+        one go: 1 backup, 5 evaluation licence, 7a certificates, 10 NTP, 11 Dump Collector and
+        coredump, 12b ESX syslog, 13a HA admission control and 15b mail server. The script changes
+        nothing. The other checks stay manual: they live in VCF Operations, not in vCenter.
       </p>
-      <pre><code>.\Test-VCFPostDeploy.ps1 -vCenterServer vc-mgmt-a.sfo.rainpole.io,vc-wld01-a.sfo.rainpole.io -NtpServer ntp01.sfo.rainpole.io -LogManagementFqdn logs.sfo.rainpole.io</code></pre>
-      <p>
-        Load the <code>PostDeploy_*.json</code> it writes with <strong>Load</strong>: checks that pass are
-        ticked with the evidence as note, the others stay open with the script's finding on them.
-      </p>
+      <ol class="pdc__scriptsteps">
+        <li>
+          Download <a href={scriptHref} download><code>Test-VCFPostDeploy.ps1</code></a> to the jump host
+          (PowerShell 7.4 and VCF.PowerCLI, see <a href={jumpHostHref}>Jump host setup</a>).
+        </li>
+        <li>
+          Run it against every vCenter of the fleet (management and each workload domain):
+          <pre><code>.\Test-VCFPostDeploy.ps1 -vCenterServer vc-mgmt-a.sfo.rainpole.io,vc-wld01-a.sfo.rainpole.io `
+    -NtpServer ntp01.sfo.rainpole.io,ntp02.sfo.rainpole.io -LogManagementFqdn logs.sfo.rainpole.io</code></pre>
+          The first run asks for a username and password per vCenter and saves them as
+          <code>&lt;vcenter&gt;.cred</code> next to the script (on Windows encrypted for your account only); later runs
+          use them without asking. The console shows PASS, WARN or FAIL per check with what was found.
+        </li>
+        <li>
+          Click <strong>Load</strong> above the list and pick <code>Reports\PostDeploy_&lt;date&gt;.json</code>
+          (next to the script). Checks that pass are ticked with the evidence as note. WARN and FAIL
+          stay open with the finding shown on the check. Then work through the rest by hand.
+        </li>
+      </ol>
+      <details class="pdc__scriptmore">
+        <summary>Parameters, re-runs and what the results mean</summary>
+        <dl>
+          <dt><code>-NtpServer</code></dt>
+          <dd>The NTP servers from the design. Without it, check 10 only requires every host and vCenter to use the same servers.</dd>
+          <dt><code>-LogManagementFqdn</code></dt>
+          <dd>Log Management's FQDN or VIP. Without it, check 12b accepts any <code>ssl://…:1514</code> target.</dd>
+          <dt><code>-SendSyslogMark</code></dt>
+          <dd>Check 12b: every host also logs a marker (<code>POSTDEPLOY_&lt;time&gt;</code>). Search for it in Log Management to prove the logs arrive. This is the only thing the script writes, and only to the hosts' logs.</dd>
+          <dt><code>-SkipCertificateValidation</code></dt>
+          <dd>For a vCenter whose certificate this machine does not trust yet. Without it the script asks once.</dd>
+          <dt><code>-CredentialDirectory</code></dt>
+          <dd>A folder with <code>.cred</code> files saved earlier, for example by one of the vSphere toolkits.</dd>
+        </dl>
+        <p>
+          <strong>PASS</strong> meets the pass condition. <strong>WARN</strong> needs a look or a recorded decision
+          (for example no mail server because alerts go through VCF Operations). <strong>FAIL</strong> needs a fix:
+          the link <em>Why</em> on the check leads to the fix. The script exits with 0 when everything passes and 3
+          when something is WARN or FAIL, so it can run in a scheduled task as well.
+        </p>
+        <p>
+          <strong>After a fix</strong>, run the script again and load the new JSON: the findings are replaced,
+          checks that now pass are ticked, and a check the script ticked earlier opens again if it no longer
+          passes. Ticks and N/A you set yourself are never changed by a load.
+        </p>
+        <p>
+          The JSON, CSV and log hold the customer's host names and findings: keep them with the customer's
+          files, not in a repository.
+        </p>
+      </details>
     </section>
 
     <section class="pdc__scopebox" aria-labelledby="scopeHead">
@@ -384,12 +430,14 @@ const initial = selectedChecks(defaultScopes());
       const scripted = parseScriptResult(data);
       if (scripted) {
         findings = { ...findings, ...scripted };
-        const ticked = applyFindings(results, scripted);
+        const { ticked, reopened } = applyFindings(results, scripted);
         const notOk = Object.values(scripted).filter((x) => x.status !== 'PASS').length;
         store(FINDINGS_STORE_KEY, findings);
         saveResults();
         render();
-        msg(`Script result loaded: ${ticked} ticked, ${notOk} to look at`);
+        msg(
+          `Script result loaded: ${ticked} ticked, ${notOk} to look at` + (reopened ? `, ${reopened} reopened` : ''),
+        );
         return;
       }
       if (!data || data.tool !== 'vcf9-post-deploy-checks') throw new Error('shape');
@@ -434,6 +482,12 @@ const initial = selectedChecks(defaultScopes());
   .pdc__lede { color: var(--text-muted); max-width: 74ch; }
   .pdc__scriptbox { margin: 0 0 1rem; padding: 0.75rem 1rem; border-left: 3px solid var(--accent, #0b6e99); background: var(--surface-2, rgba(0,0,0,0.03)); }
   .pdc__scriptbox p { margin: 0.25rem 0; }
+  .pdc__scriptbox pre { overflow-x: auto; margin: 0.4rem 0; }
+  .pdc__scriptsteps { margin: 0.5rem 0; padding-left: 1.3rem; }
+  .pdc__scriptsteps li { margin: 0.35rem 0; }
+  .pdc__scriptmore summary { cursor: pointer; font-weight: 600; margin: 0.4rem 0; }
+  .pdc__scriptmore dt { margin-top: 0.4rem; }
+  .pdc__scriptmore dd { margin: 0.1rem 0 0 1.2rem; }
   .pdc__scripttag { font-size: 0.75rem; padding: 0.05rem 0.45rem; border-radius: 999px; border: 1px solid currentColor; opacity: 0.75; margin-left: 0.4rem; }
   .pdc__finding { margin: 0.4rem 0; padding: 0.35rem 0.6rem; border-radius: 4px; font-size: 0.9rem; }
   .pdc__finding.is-pass { background: rgba(34, 139, 34, 0.1); }

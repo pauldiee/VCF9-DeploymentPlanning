@@ -1,5 +1,17 @@
 # Changelog
 
+## v7.2.9 – 2026-12-04
+- **Post-Deploy Checklist: the script is explained on the page (#494).** The
+  "Run the script first" box now gives the three steps (download, run against
+  every vCenter, Load the JSON from `Reports\`), what the first run asks and
+  where it saves the credentials, which checks it covers and which stay
+  manual, and, folded out, every parameter, what PASS / WARN / FAIL mean, the
+  exit codes, how a re-run works and that the output is customer data.
+- **Re-loading a script result after a fix is now correct.** A check the
+  script ticked earlier opens again when a new run gives WARN or FAIL, and a
+  PASS refreshes its evidence. Ticks and N/A set by hand are never changed by
+  a load.
+
 ## v7.2.8 – 2026-12-04
 - **New: `tools/Test-VCFPostDeploy.ps1` (#494).** Runs the vCenter-side
   checks of `docs/43` (1, 5, 7a, 10, 11, 12b, 13a, 15b) against one or more
