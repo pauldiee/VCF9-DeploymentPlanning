@@ -1,5 +1,16 @@
 # Changelog
 
+## v7.2.5 – 2026-12-04
+- **API links no longer land on the VCF 5.2 API (#491).** docs/23, 24 and
+  25 linked `DomainCreationSpec`, `ClusterCreationSpec` and
+  `ClusterExpansionSpec` at `vmware-cloud-foundation-api/latest`, which is
+  the VCF 5.2.5 API (checked 2026-12-04). They now point at the SDDC Manager
+  API 9.1.2 reference. The trimmed examples were checked against the 9.1.2
+  OpenAPI spec bundle (`vcf-api-specs-9.1.2.0-25947582`): every field name
+  in them exists there. docs/22 keeps the 5.2 Stretch Cluster use case as
+  precedent, now with `latest` = 5.2.5 and a link to the 9.1.2 Clusters
+  reference, which exists but has no worked stretch example.
+
 ## v7.2.4 – 2026-12-03
 - **Security advisories: re-checked against Broadcom on 2026-12-03.** No new
   VMSA after VMSA-2026-0011. Broadcom's list shows 0009 and 0011 as updated

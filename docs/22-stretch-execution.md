@@ -277,11 +277,12 @@ What each block is doing, and why it trips people up:
   entirely. That's a shorthand for pointing at an already-created AZ2 pool,
   not license to point AZ2 at AZ1's pool. **Lab-verified against VCF 9.1.1**
   (Holodeck, `/v1/clusters/{id}/validations`, 2026-09-17): a payload using
-  this by-name-only shape passed schema validation. The
+  this by-name-only shape passed schema validation. The 9.x
+  [SDDC Manager API 9.1.2 Clusters reference](https://developer.broadcom.com/xapis/sddc-manager-api/9.1.2/clusters/)
+  lists the stretch operation but has no worked stretch example. The
   [Clusters API docs — Stretch Cluster use case](https://developer.broadcom.com/xapis/vmware-cloud-foundation-api/latest/clusters/#_usecase_stretchCluster)
   describe the same mechanism and match this behavior, but that page is
-  pinned to the **VCF 5.2.x line** (`latest` = 5.2.4 as of 2026-09-17,
-  developer.broadcom.com has no published 9.x Clusters API reference) — cite
+  pinned to the **VCF 5.2.x line** (`latest` = 5.2.5 as of 2026-12-04) — cite
   it as corroborating precedent, not as a VCF-9-confirmed source.
 - **`nsxClusterSpec.uplinkProfiles[]`** — `transportVlan` is the AZ2
   host-overlay VLAN ID; `teamings[].activeUplinks` must match how AZ1's

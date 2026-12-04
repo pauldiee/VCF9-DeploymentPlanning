@@ -187,7 +187,7 @@ creation:
 
 Trimmed example (2 hosts, one cluster, vSAN principal storage) — field names
 and nesting verified against the
-[VCF API reference](https://developer.broadcom.com/xapis/vmware-cloud-foundation-api/latest/data-structures/DomainCreationSpec/)'s
+[SDDC Manager API 9.1.2 reference](https://developer.broadcom.com/xapis/sddc-manager-api/9.1.2/data-structures/DomainCreationSpec/)'s
 `DomainCreationSpec` and its nested types:
 
 ```json

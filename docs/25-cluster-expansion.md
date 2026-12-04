@@ -129,7 +129,7 @@ validate-then-submit pattern as the other three runbooks.
   `id` for each commissioned host from §1 above.
 
 Trimmed example (1 host) — field names verified against the
-[VCF API reference](https://developer.broadcom.com/xapis/vmware-cloud-foundation-api/latest/data-structures/ClusterExpansionSpec/)'s
+[SDDC Manager API 9.1.2 reference](https://developer.broadcom.com/xapis/sddc-manager-api/9.1.2/data-structures/ClusterExpansionSpec/)'s
 `ClusterExpansionSpec`:
 
 ```json

@@ -202,7 +202,7 @@ Same lookups as `23-workload-domain-creation.md` §5 — host IDs
 
 Trimmed example (2 hosts, vSAN principal storage) — field names and nesting
 verified against the
-[VCF API reference](https://developer.broadcom.com/xapis/vmware-cloud-foundation-api/latest/data-structures/ClusterCreationSpec/)'s
+[SDDC Manager API 9.1.2 reference](https://developer.broadcom.com/xapis/sddc-manager-api/9.1.2/data-structures/ClusterCreationSpec/)'s
 `ClusterCreationSpec`:
 
 ```json
