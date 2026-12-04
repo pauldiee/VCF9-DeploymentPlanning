@@ -1307,6 +1307,7 @@ const GD = {
   supervisorAvi: guide('Supervisor: Avi load balancer', '10-supervisor-enablement', '4-avi-load-balancer-only-if-used'),
   registry: guide('Supervisor / VKS image registry connectivity', '20-supervisor-image-registry'),
   artifacts: guide('Capturing configuration artifacts', '21-config-artifacts'),
+  postDeploy: guide('Post-deploy settings check', '43-post-deploy-checks'),
   testPlan: { title: 'Test plan', url: `${DOCS_SITE}/tools/test-plan/` },
 } satisfies Record<string, GuideLink>;
 
@@ -1385,7 +1386,7 @@ const GUIDE_RULES: GuideRule[] = [
   // The licensing stories appear in E8 and in every Avi workload domain.
   { epic: '*', story: /^License Hub — onboard/, guides: () => [GD.hub, GD.aviLicensing] },
   { epic: '*', story: /^Avi Cloud Licensing/, guides: () => [GD.aviLicensing, GD.firewall] },
-  { epic: 'E10', story: /^Health check/, guides: () => [GD.testPlan] },
+  { epic: 'E10', story: /^Health check/, guides: () => [GD.postDeploy, GD.testPlan] },
   { epic: 'E10', story: /^As-built/, guides: () => [GD.artifacts] },
   { epic: 'E10', story: /^Handover/, guides: () => [GD.shutdown] },
 ];

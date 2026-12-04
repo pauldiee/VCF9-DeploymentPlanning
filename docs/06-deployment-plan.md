@@ -493,6 +493,7 @@ A core epic that always runs **after** E6 and any variant epics (stretch / Day-2
 workload domains) — it validates and hands over the *complete* environment.
 
 - **Story 10.1 — Health check.** Run a post-deploy health check of the live environment.
+  - *Guide:* [`43-post-deploy-checks.md`](43-post-deploy-checks.md)
   - *Acceptance:* post-deploy health check run; no critical findings (or all triaged).
 - **Story 10.2 — As-built.** Capture the as-built (FQDNs, IPs, VLANs, passwords in the secret store).
   - *Guide:* [`21-config-artifacts.md`](21-config-artifacts.md)

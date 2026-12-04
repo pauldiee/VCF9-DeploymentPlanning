@@ -1,5 +1,26 @@
 # Changelog
 
+## v7.2.6 – 2026-12-04
+- **New: `docs/43-post-deploy-checks.md` (#492).** A lean check of the
+  settings a fresh VCF 9.1 fleet can look healthy without, mostly settings
+  VCF does not make for you: each vCenter's own VAMI backup, SDDC Manager,
+  fleet, License Hub and SSP backups with a completed run, NSX backups that
+  are never pruned (KB 442696), restore-critical secrets, the 90-day
+  evaluation and 180-day usage reporting, the certificate pass and
+  auto-renewal (opt-in) plus the 9.1.2 ESX chain issue, local account
+  password expiry (90 / 365 days, some changed by hand on 9.1), the agreed
+  identity source and its expiry dates, NTP, the Dump Collector and host
+  coredump, log collection end to end (vCenter and NSX adapters activated,
+  per-host ESX syslog with a marker test, SDDC Manager, the rest), HA
+  admission control, the vSAN HCL database, Real-Time Metrics in a policy,
+  outbound alerting (VCF Operations, vCenter mail, Avi SMTP), fleet health
+  and the lifecycle depot. Every check has a scope (Always, vSAN, Log
+  Management, Real-Time Metrics, Avi, License Hub / vDefend SSP, AD / LDAP,
+  Entra ID, External CA, Disconnected licensing), a PowerCLI line where one
+  exists, a pass condition and its source; a printable checklist closes it.
+  Linked from story 10.1 in `docs/06` and the export tool's guide links, and
+  in the site navigation under Day-2 operations.
+
 ## v7.2.5 – 2026-12-04
 - **API links no longer land on the VCF 5.2 API (#491).** docs/23, 24 and
   25 linked `DomainCreationSpec`, `ClusterCreationSpec` and
