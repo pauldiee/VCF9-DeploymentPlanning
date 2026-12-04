@@ -1,5 +1,25 @@
 # Changelog
 
+## v7.2.8 – 2026-12-04
+- **New: `tools/Test-VCFPostDeploy.ps1` (#494).** Runs the vCenter-side
+  checks of `docs/43` (1, 5, 7a, 10, 11, 12b, 13a, 15b) against one or more
+  vCenters, read-only, and reports PASS / WARN / FAIL per check with the
+  evidence. Built like the toolkits (`<host>.cred` next to the script,
+  certificate prompt, log per run, exit codes); the backup, time-sync and
+  coredump logic follows VCFHealthCheck. Writes a CSV and a JSON for the
+  checklist tool. Lab-tested against a VCF 9.1.1 management vCenter.
+- **Post-Deploy Checklist loads the script's result.** **Load** now also
+  takes the script's JSON: a PASS ticks the still-open check with the
+  evidence as note, WARN and FAIL stay open with the finding shown on the
+  check. Checks the script covers carry a *Script* tag, a "Run the script"
+  box explains it, and the findings go into Save, Excel, CSV and Markdown.
+  `docs/43` §1 and the README mention the script.
+- **README: the `tools/` table now has a Version column** (`| Script |
+  Version | Purpose |`), with the current version of every script.
+- `.gitignore` now covers `*.cred`, `creds/`, `*.tmp`, `tools/Logs/` and
+  `tools/Reports/`, so a script run from the repo never commits its
+  credentials or output.
+
 ## v7.2.7 – 2026-12-04
 - **New: Post-Deploy Checklist tool (#493).** `tools/post-deploy-checks/`
   turns the `docs/43` checks into a checklist you work through: tick the
