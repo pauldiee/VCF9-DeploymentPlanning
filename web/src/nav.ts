@@ -303,6 +303,14 @@ export const NAV: NavItem[] = [
     blurb: 'The ordered fleet shutdown and startup runbook: the 11-step management sequence, the fleet-level VCF Operations rule, shared NSX, and the infrastructure VMs that go last.',
   },
   {
+    slug: '43-post-deploy-checks',
+    step: 'Day-2 operations',
+    band: 'Day-2 operations',
+    label: 'Post-Deploy Checks',
+    icon: 'clipboard-check',
+    blurb: 'The settings a fresh VCF 9.1 fleet can be green without: vCenter and NSX backups, restore-critical secrets, evaluation licence, certificate renewal, identity expiry dates, NTP, coredump, alerting, depot. Filtered by what you deployed, with PowerCLI checks.',
+  },
+  {
     slug: '21-config-artifacts',
     step: 'Day-2 operations',
     band: 'Day-2 operations',
