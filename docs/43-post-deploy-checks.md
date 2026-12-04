@@ -41,8 +41,11 @@ a scoped check when you didn't deploy that part. The scope words follow the
 | ☐ | **External CA** (certificates signed outside VCF Operations' configured CA) | 7b, 7c |
 | ☐ | **Disconnected licensing** | 6b |
 
-The [checklist](#4-checklist) at the end lists all checks with their scope,
-for printing or for the engagement file.
+The [checklist](#4-checklist) at the end lists all checks with their scope.
+To work through them and tick them off, use the interactive
+[Post-Deploy Checklist](https://vcf-planning.hollebollevsan.nl/tools/post-deploy-checks/):
+pick what you deployed, and per check you get the steps, the command and the
+pass condition, with export to Excel, CSV or Markdown.
 
 ---
 

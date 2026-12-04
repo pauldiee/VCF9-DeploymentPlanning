@@ -1,5 +1,16 @@
 # Changelog
 
+## v7.2.7 – 2026-12-04
+- **New: Post-Deploy Checklist tool (#493).** `tools/post-deploy-checks/`
+  turns the `docs/43` checks into a checklist you work through: tick the
+  parts you deployed, and per check you get the steps, a copyable PowerCLI
+  line and the pass condition, with a tick box, N/A and a note. Progress
+  stays in the browser; save/load as JSON, print, and export to Excel (one
+  sheet, Status dropdown, live counts), CSV or Markdown. Each check links to
+  its *why* in `docs/43`. A build check (`check-postdeploy-sync.mjs`) keeps
+  the tool's check ids, scopes and anchors in line with `docs/43`. Linked
+  from `docs/43`, the sidebar and the Tools menu.
+
 ## v7.2.6 – 2026-12-04
 - **New: `docs/43-post-deploy-checks.md` (#492).** A lean check of the
   settings a fresh VCF 9.1 fleet can look healthy without, mostly settings
