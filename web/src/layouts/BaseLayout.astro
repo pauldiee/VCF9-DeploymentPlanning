@@ -42,6 +42,7 @@ const opsLogsSizerHref = withBase('tools/ops-logs-sizing/');
 const planExportHref = withBase('tools/deployment-plan/');
 const planTrackerHref = withBase('tools/plan-tracker/');
 const testPlanHref = withBase('tools/test-plan/');
+const postDeployHref = withBase('tools/post-deploy-checks/');
 const sampleHref = withBase('samples/01-network-dns-plan-rainpole/');
 ---
 
@@ -224,6 +225,14 @@ const sampleHref = withBase('samples/01-network-dns-plan-rainpole/');
                   <li>
                     <a class:list={['ref-link', { 'is-active': active === 'tools/test-plan' }]} href={testPlanHref}>
                       <i class="fa-solid fa-clipboard-check" aria-hidden="true" /> Test Plan
+                    </a>
+                  </li>
+                  <li>
+                    <a
+                      class:list={['ref-link', { 'is-active': active === 'tools/post-deploy-checks' }]}
+                      href={postDeployHref}
+                    >
+                      <i class="fa-solid fa-list-check" aria-hidden="true" /> Post-Deploy Checklist
                     </a>
                   </li>
                 </ul>

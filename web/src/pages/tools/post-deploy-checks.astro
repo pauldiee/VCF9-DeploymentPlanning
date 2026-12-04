@@ -1,0 +1,494 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { withBase } from '../../lib/path';
+import { GROUPS, SCOPES, defaultScopes, selectedChecks, inlineHtml } from '../../lib/post-deploy-checks';
+
+const docHref = withBase('docs/43-post-deploy-checks/');
+const testPlanHref = withBase('tools/test-plan/');
+
+// Pre-render the default scope so the list is readable (and indexable) before the
+// client script swaps in the saved scope and ticks.
+const initial = selectedChecks(defaultScopes());
+---
+
+<BaseLayout
+  title="Post-Deploy Checklist | VCF 9.1 Planning"
+  description="Interactive post-deploy settings checklist for a fresh VCF 9.1 fleet: pick what you deployed, work through each check with its PowerCLI line and pass condition, tick it off, and export to Excel, CSV or Markdown."
+  active="tools/post-deploy-checks"
+>
+  <article class="pdc">
+    <header class="pdc__head">
+      <p class="itq-eyebrow">Verification</p>
+      <h1>Post-Deploy Checklist</h1>
+      <p class="pdc__lede">
+        The settings a fresh VCF 9.1 fleet can look healthy without, as a checklist you work
+        through and tick off. Pick what you deployed, then per check: do the steps, compare with
+        <strong>Pass</strong>, tick it. The reasons and sources behind every check are in
+        <a href={docHref}>Post-Deploy Settings Check</a>; functional tests are in the
+        <a href={testPlanHref}>Test Plan</a>. Ticks are remembered by this browser; use
+        <strong>Save</strong> to keep them with the engagement (it is customer data: store it with
+        the customer's files, not in a repo). Everything runs in your browser.
+      </p>
+    </header>
+
+    <section class="pdc__scopebox" aria-labelledby="scopeHead">
+      <h2 id="scopeHead" class="pdc__scopehead">What did you deploy?</h2>
+      <div class="pdc__scopes" id="scopes">
+        {
+          SCOPES.map((s) => (
+            <label class="pdc__scope" title={s.hint}>
+              <input
+                type="checkbox"
+                data-scope={s.id}
+                checked={s.id === 'always'}
+                disabled={s.id === 'always'}
+              />{' '}
+              {s.label}
+            </label>
+          ))
+        }
+      </div>
+      <p class="pdc__summary" id="summary">(loading)</p>
+    </section>
+
+    <div class="pdc__toolbar">
+      <button type="button" id="btnDlXlsx" class="pdc__primary"><i class="fa-solid fa-file-excel" aria-hidden="true"></i> Download Excel</button>
+      <button type="button" id="btnDlCsv"><i class="fa-solid fa-file-csv" aria-hidden="true"></i> Download CSV</button>
+      <button type="button" id="btnDlMd"><i class="fa-solid fa-download" aria-hidden="true"></i> Download Markdown</button>
+      <button type="button" id="btnPrint"><i class="fa-solid fa-print" aria-hidden="true"></i> Print</button>
+      <span class="pdc__toolbar-sep" aria-hidden="true"></span>
+      <button type="button" id="btnSave"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Save</button>
+      <button type="button" id="btnLoad"><i class="fa-solid fa-folder-open" aria-hidden="true"></i> Load</button>
+      <button type="button" id="btnReset"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> Reset</button>
+      <input type="file" id="fileResults" accept=".json,application/json" hidden />
+      <span id="toolbarMsg" class="pdc__toolbar-msg" role="status"></span>
+    </div>
+
+    <div class="pdc__filters">
+      <label class="pdc__filter"><input type="checkbox" id="fltOpen" /> Hide ticked and N/A</label>
+      <label class="pdc__filter"><input type="checkbox" id="fltCmd" checked /> Show commands</label>
+    </div>
+
+    <section class="pdc__list" id="list">
+      {
+        GROUPS.map((g) => {
+          const inGroup = initial.filter((c) => c.group === g);
+          return inGroup.length ? (
+            <section class="pdc__group">
+              <h2>{g}</h2>
+              <ul class="pdc__checks">
+                {inGroup.map((c) => (
+                  <li class="pdc__check">
+                    <div class="pdc__checkhead">
+                      <span class="pdc__id">{c.id}</span>
+                      <strong set:html={inlineHtml(c.title)} />
+                    </div>
+                    <p class="pdc__why" set:html={inlineHtml(c.why)} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null;
+        })
+      }
+    </section>
+  </article>
+</BaseLayout>
+
+<script>
+  import {
+    GROUPS,
+    SCOPES,
+    SCOPE_STORE_KEY,
+    RESULTS_STORE_KEY,
+    defaultScopes,
+    coerceScopes,
+    coerceResults,
+    selectedChecks,
+    checkStats,
+    scopeLabel,
+    inlineHtml,
+    buildMarkdown,
+    buildCsv,
+    type CheckResults,
+    type ScopeSelection,
+    type ScopeId,
+  } from '../../lib/post-deploy-checks';
+
+  const $ = (id: string) => document.getElementById(id)!;
+  const docBase = (document.querySelector('a[href*="docs/43-post-deploy-checks"]') as HTMLAnchorElement)?.getAttribute('href') ?? '';
+
+  let scopes: ScopeSelection = load(SCOPE_STORE_KEY, (v) => coerceScopes(v)) ?? defaultScopes();
+  let results: CheckResults = load(RESULTS_STORE_KEY, (v) => coerceResults(v)) ?? {};
+  let hideClosed = false;
+  let showCmd = true;
+  /** Notes typed on a check that is still open; carried in when it is ticked or set N/A. */
+  const pendingNotes: Record<string, string> = {};
+  function close(id: string, status: 'done' | 'na') {
+    results[id] = { status, date: today(), note: results[id]?.note ?? pendingNotes[id] };
+    delete pendingNotes[id];
+  }
+
+  function load<T>(key: string, coerce: (v: unknown) => T | null): T | null {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? coerce(JSON.parse(raw)) : null;
+    } catch {
+      return null;
+    }
+  }
+  function store(key: string, v: unknown) {
+    try {
+      localStorage.setItem(key, JSON.stringify(v));
+    } catch {
+      /* storage may be unavailable (private mode); the page still works in-session */
+    }
+  }
+  const esc = (s: string) =>
+    s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const today = () => new Date().toISOString().slice(0, 10);
+  function bar(done: number, total: number): string {
+    const pct = total ? Math.round((done / total) * 100) : 0;
+    return `<div class="pdc__bar" role="presentation"><span style="width:${pct}%"></span></div>`;
+  }
+
+  function renderScopes() {
+    document.querySelectorAll<HTMLInputElement>('#scopes input[data-scope]').forEach((el) => {
+      el.checked = scopes.includes(el.dataset.scope as ScopeId);
+    });
+  }
+
+  function render() {
+    const list = selectedChecks(scopes);
+    const st = checkStats(scopes, results);
+    $('summary').innerHTML =
+      `<strong>${st.total} checks</strong> — ${st.done} ticked, ${st.na} N/A, ` +
+      (st.open ? `<span class="pdc__open">${st.open} open</span>` : '<span class="pdc__alldone">all closed</span>') +
+      bar(st.done + st.na, st.total);
+
+    $('list').innerHTML = GROUPS.map((g) => {
+      const inGroup = list.filter((c) => c.group === g);
+      if (!inGroup.length) return '';
+      const closed = inGroup.filter((c) => results[c.id]).length;
+      const visible = inGroup.filter((c) => !(hideClosed && results[c.id]));
+      const items = visible
+        .map((c) => {
+          const r = results[c.id];
+          const cls = r ? ` is-${r.status}` : '';
+          const steps = c.steps.map((s) => `<li>${inlineHtml(s)}</li>`).join('');
+          const cmd =
+            c.cmd && showCmd
+              ? `<div class="pdc__cmd"><button type="button" class="pdc__copy" data-copy="${esc(c.id)}" title="Copy command"><i class="fa-regular fa-copy" aria-hidden="true"></i> Copy</button><pre><code>${esc(c.cmd.code)}</code></pre></div>`
+              : '';
+          const scope = c.scope === 'always' ? '' : `<span class="pdc__scopetag">${esc(scopeLabel(c.scope))}</span>`;
+          return `<li class="pdc__check${cls}">
+            <div class="pdc__checkhead">
+              <label class="pdc__tick">
+                <input type="checkbox" data-tick="${esc(c.id)}"${r?.status === 'done' ? ' checked' : ''}${r?.status === 'na' ? ' disabled' : ''} />
+                <span class="pdc__id">${esc(c.id)}</span>
+                <strong>${inlineHtml(c.title)}</strong>
+              </label>
+              ${scope}
+              <a class="pdc__doc" href="${esc(docBase)}#${esc(c.anchor)}" title="Why, and the sources (docs/43)">Why <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a>
+            </div>
+            <p class="pdc__why">${inlineHtml(c.why)}</p>
+            <ol class="pdc__steps">${steps}</ol>
+            ${cmd}
+            <p class="pdc__pass"><em>Pass:</em> ${inlineHtml(c.pass)}</p>
+            <div class="pdc__result">
+              <button type="button" class="pdc__na${r?.status === 'na' ? ' is-on' : ''}" data-na="${esc(c.id)}" title="Not applicable here (give the reason in the note)">N/A</button>
+              ${r?.date ? `<span class="pdc__date">${esc(r.date)}</span>` : ''}
+              <input type="text" class="pdc__note" data-note="${esc(c.id)}" value="${esc(r?.note ?? pendingNotes[c.id] ?? '')}" placeholder="Note: measured value, evidence, or why N/A${r?.status === 'na' ? ' (required)' : ''}" />
+            </div>
+          </li>`;
+        })
+        .join('');
+      const hidden = inGroup.length - visible.length;
+      return `<section class="pdc__group">
+        <h2>${esc(g)} <span class="pdc__groupprog">${closed}/${inGroup.length}</span></h2>
+        ${bar(closed, inGroup.length)}
+        ${items ? `<ul class="pdc__checks">${items}</ul>` : ''}
+        ${hidden ? `<p class="pdc__empty">${hidden} closed check${hidden === 1 ? '' : 's'} hidden.</p>` : ''}
+      </section>`;
+    }).join('');
+  }
+
+  function saveResults() {
+    store(RESULTS_STORE_KEY, results);
+  }
+  function msg(text: string) {
+    const el = $('toolbarMsg');
+    el.textContent = text;
+    setTimeout(() => {
+      if (el.textContent === text) el.textContent = '';
+    }, 2500);
+  }
+  function downloadBlob(name: string, blob: Blob) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+  const download = (name: string, text: string, mime: string) => downloadBlob(name, new Blob([text], { type: mime }));
+
+  $('scopes').addEventListener('change', (e) => {
+    const t = e.target as HTMLInputElement;
+    const id = t.dataset.scope as ScopeId | undefined;
+    if (!id || id === 'always') return;
+    scopes = t.checked ? [...scopes.filter((s) => s !== id), id] : scopes.filter((s) => s !== id);
+    // Keep the order of SCOPES so exports read the same every time.
+    scopes = SCOPES.map((s) => s.id).filter((s) => scopes.includes(s));
+    store(SCOPE_STORE_KEY, scopes);
+    render();
+  });
+
+  $('list').addEventListener('change', (e) => {
+    const t = e.target as HTMLInputElement;
+    const id = t.dataset.tick;
+    if (!id) return;
+    if (t.checked) close(id, 'done');
+    else {
+      if (results[id]?.note) pendingNotes[id] = results[id].note!;
+      delete results[id];
+    }
+    saveResults();
+    render();
+  });
+
+  $('list').addEventListener('click', async (e) => {
+    const el = e.target as HTMLElement;
+    const na = el.closest('[data-na]') as HTMLElement | null;
+    if (na) {
+      const id = na.dataset.na!;
+      if (results[id]?.status === 'na') {
+        if (results[id].note) pendingNotes[id] = results[id].note!;
+        delete results[id];
+      } else close(id, 'na');
+      saveResults();
+      render();
+      return;
+    }
+    const cp = el.closest('[data-copy]') as HTMLElement | null;
+    if (cp) {
+      const c = selectedChecks(scopes).find((x) => x.id === cp.dataset.copy);
+      if (!c?.cmd) return;
+      try {
+        await navigator.clipboard.writeText(c.cmd.code);
+        msg(`Command ${c.id} copied`);
+      } catch {
+        msg('Copy failed (clipboard blocked)');
+      }
+    }
+  });
+
+  // Notes are saved as you type, without a re-render, so typing is not interrupted.
+  $('list').addEventListener('input', (e) => {
+    const t = e.target as HTMLInputElement;
+    const id = t.dataset.note;
+    if (!id) return;
+    const v = t.value.trim();
+    if (results[id]) results[id].note = v || undefined;
+    else if (v) {
+      // A note on an untouched check is kept, but the check stays open until ticked.
+      pendingNotes[id] = v;
+      return;
+    }
+    saveResults();
+  });
+  ($('fltOpen') as HTMLInputElement).addEventListener('change', (e) => {
+    hideClosed = (e.target as HTMLInputElement).checked;
+    render();
+  });
+  ($('fltCmd') as HTMLInputElement).addEventListener('change', (e) => {
+    showCmd = (e.target as HTMLInputElement).checked;
+    render();
+  });
+
+  $('btnDlMd').addEventListener('click', () => {
+    download('vcf9-post-deploy-checklist.md', buildMarkdown(scopes, results, today()), 'text/markdown');
+    msg('Downloaded vcf9-post-deploy-checklist.md');
+  });
+  $('btnDlCsv').addEventListener('click', () => {
+    download('vcf9-post-deploy-checklist.csv', buildCsv(scopes, results), 'text/csv');
+    msg('Downloaded vcf9-post-deploy-checklist.csv');
+  });
+  $('btnDlXlsx').addEventListener('click', async () => {
+    const btn = $('btnDlXlsx') as HTMLButtonElement;
+    btn.disabled = true;
+    msg('Building workbook…');
+    try {
+      const { buildChecklistWorkbook } = await import('../../lib/post-deploy-checks-xlsx');
+      downloadBlob('vcf9-post-deploy-checklist.xlsx', await buildChecklistWorkbook(scopes, results, today()));
+      msg('Downloaded vcf9-post-deploy-checklist.xlsx');
+    } catch (err) {
+      msg('Excel export failed — use CSV instead');
+      console.error('[post-deploy-checks] xlsx export failed', err);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+  $('btnPrint').addEventListener('click', () => window.print());
+
+  $('btnSave').addEventListener('click', () => {
+    const payload = { tool: 'vcf9-post-deploy-checks', version: 1, savedAt: new Date().toISOString(), scopes, results };
+    download('vcf9-post-deploy-checks.json', JSON.stringify(payload, null, 2), 'application/json');
+    msg('Saved to vcf9-post-deploy-checks.json');
+  });
+  $('btnLoad').addEventListener('click', () => ($('fileResults') as HTMLInputElement).click());
+  $('fileResults').addEventListener('change', async () => {
+    const input = $('fileResults') as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    try {
+      const data = JSON.parse(await file.text());
+      if (!data || data.tool !== 'vcf9-post-deploy-checks') throw new Error('shape');
+      results = coerceResults(data.results);
+      scopes = coerceScopes(data.scopes) ?? defaultScopes();
+      saveResults();
+      store(SCOPE_STORE_KEY, scopes);
+      renderScopes();
+      render();
+      msg(`Loaded (${Object.keys(results).length} checks closed)`);
+    } catch {
+      msg('Not a valid checklist file');
+    }
+  });
+
+  // Reset needs a second click within 3 seconds (no modal dialogs).
+  let resetArmedAt = 0;
+  $('btnReset').addEventListener('click', () => {
+    if (Date.now() - resetArmedAt > 3000) {
+      resetArmedAt = Date.now();
+      msg('Click Reset again to clear all ticks and notes');
+      return;
+    }
+    resetArmedAt = 0;
+    results = {};
+    saveResults();
+    render();
+    msg('Checklist cleared');
+  });
+
+  renderScopes();
+  render();
+</script>
+
+<style is:global>
+  .pdc { max-width: 960px; }
+  .pdc__head h1 { margin: 0.2rem 0 0.6rem; }
+  .pdc__lede { color: var(--text-muted); max-width: 74ch; }
+
+  .pdc__scopebox {
+    margin: 0 0 0.8rem; padding: 0.6rem 0.75rem;
+    background: var(--surface-subtle); border-radius: var(--radius-sm);
+  }
+  .pdc__scopehead { font-size: 0.9rem; margin: 0 0 0.45rem; color: var(--text-body); }
+  .pdc__scopes { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; font-size: 0.83rem; }
+  .pdc__scope { display: inline-flex; align-items: center; gap: 0.35rem; cursor: pointer; color: var(--text-body); }
+  .pdc__scope input { accent-color: var(--itq-orange); margin: 0; cursor: pointer; }
+  .pdc__summary { margin: 0.6rem 0 0; font-size: 0.85rem; color: var(--text-body); }
+  .pdc__open { color: var(--itq-orange); font-weight: var(--fw-semibold); }
+  .pdc__alldone { color: var(--status-pass); font-weight: var(--fw-semibold); }
+  .pdc__scopebox .pdc__bar { background: var(--surface-card); }
+
+  .pdc__toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0.3rem 0 0.5rem; }
+  .pdc__toolbar button {
+    display: inline-flex; align-items: center; gap: 0.4rem;
+    font: inherit; font-size: 0.8rem; padding: 0.35rem 0.75rem;
+    border: var(--border-width) solid var(--border-default); border-radius: var(--radius-sm);
+    background: var(--surface-card); color: var(--text-body); cursor: pointer;
+  }
+  .pdc__toolbar button:hover { border-color: var(--itq-orange); color: var(--itq-orange); }
+  .pdc__toolbar button.pdc__primary {
+    background: var(--surface-brand-btn); border-color: var(--surface-brand-btn); color: var(--text-on-brand-btn);
+  }
+  .pdc__toolbar button.pdc__primary:hover { background: var(--itq-orange); border-color: var(--itq-orange); color: var(--itq-white); }
+  .pdc__toolbar-sep { width: 1px; height: 1.4rem; background: var(--border-default); margin: 0 0.25rem; }
+  .pdc__toolbar-msg { font-size: 0.78rem; color: var(--itq-orange); font-weight: var(--fw-semibold); }
+
+  .pdc__filters { display: flex; flex-wrap: wrap; gap: 1rem; margin: 0 0 0.8rem; font-size: 0.8rem; }
+  .pdc__filter { display: inline-flex; align-items: center; gap: 0.35rem; cursor: pointer; color: var(--text-body); }
+  .pdc__filter input { accent-color: var(--itq-orange); margin: 0; cursor: pointer; }
+
+  .pdc__list { border-top: var(--border-width) solid var(--border-default); padding-top: 0.8rem; }
+  .pdc__bar {
+    height: 4px; background: var(--surface-subtle); border: var(--border-width) solid var(--border-default);
+    border-radius: 3px; overflow: hidden; margin-top: 0.3rem;
+  }
+  .pdc__bar span { display: block; height: 100%; background: var(--itq-orange); transition: width 0.25s ease; }
+
+  .pdc__group { margin-bottom: 1.6rem; }
+  .pdc__group h2 {
+    font-size: 1.05rem; margin: 0.6rem 0 0.3rem; color: var(--text-body);
+    display: flex; align-items: baseline; gap: 0.6rem;
+  }
+  .pdc__groupprog { font-size: 0.75rem; font-weight: var(--fw-semibold); color: var(--text-muted); margin-left: auto; }
+
+  .pdc__checks { list-style: none; margin: 0.6rem 0 0; padding: 0; }
+  .pdc__checks > li::before { display: none; }
+  .pdc__check {
+    border: var(--border-width) solid var(--border-default); border-left-width: 3px;
+    border-radius: var(--radius-sm); padding: 0.6rem 0.75rem; margin-bottom: 0.6rem;
+  }
+  .pdc__check.is-done { border-left-color: var(--status-pass); }
+  .pdc__check.is-na { border-left-color: var(--text-muted); opacity: 0.72; }
+
+  .pdc__checkhead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.5rem; }
+  .pdc__tick { display: inline-flex; align-items: baseline; gap: 0.45rem; cursor: pointer; flex: 1; min-width: 16rem; }
+  .pdc__tick input { accent-color: var(--status-pass); width: 1.05rem; height: 1.05rem; margin: 0; cursor: pointer; align-self: center; }
+  .pdc__check.is-done .pdc__tick strong { text-decoration: line-through; text-decoration-color: var(--text-muted); }
+  .pdc__id { font-size: 0.75rem; font-weight: var(--fw-semibold); color: var(--itq-orange); font-variant-numeric: tabular-nums; min-width: 1.8rem; }
+  .pdc__scopetag {
+    font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.04em;
+    background: var(--surface-chip-brand); color: var(--text-on-chip-brand);
+    padding: 0.05rem 0.35rem; border-radius: 2px; font-weight: var(--fw-semibold); white-space: nowrap;
+  }
+  .pdc__doc { font-size: 0.75rem; white-space: nowrap; }
+
+  .pdc__why { font-size: 0.8rem; color: var(--text-muted); margin: 0.3rem 0 0.3rem 1.5rem; }
+  .pdc__steps { margin: 0.3rem 0 0.3rem 2.6rem; padding: 0; font-size: 0.86rem; }
+  .pdc__steps li { margin-bottom: 0.15rem; }
+  .pdc__steps code, .pdc__pass code, .pdc__why code {
+    overflow-wrap: anywhere; background: var(--surface-subtle); padding: 0.05em 0.3em; border-radius: 2px; font-size: 0.82em;
+  }
+  .pdc__cmd { position: relative; margin: 0.4rem 0 0.4rem 1.5rem; }
+  .pdc__cmd pre {
+    margin: 0; padding: 0.55rem 0.7rem; font-size: 0.75rem; line-height: 1.45;
+    background: var(--surface-subtle); border: var(--border-width) solid var(--border-default);
+    border-radius: var(--radius-sm); overflow-x: auto; white-space: pre;
+  }
+  .pdc__copy {
+    position: absolute; top: 0.3rem; right: 0.3rem;
+    font: inherit; font-size: 0.7rem; padding: 0.15rem 0.45rem; cursor: pointer;
+    border: var(--border-width) solid var(--border-default); border-radius: var(--radius-sm);
+    background: var(--surface-card); color: var(--text-muted);
+  }
+  .pdc__copy:hover { border-color: var(--itq-orange); color: var(--itq-orange); }
+  .pdc__pass { font-size: 0.85rem; margin: 0.35rem 0 0 1.5rem; color: var(--text-body); }
+  .pdc__pass em { color: var(--status-pass); font-style: normal; font-weight: var(--fw-semibold); }
+
+  .pdc__result { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin: 0.5rem 0 0 1.5rem; }
+  .pdc__na {
+    font: inherit; font-size: 0.72rem; font-weight: var(--fw-semibold); padding: 0.2rem 0.45rem; cursor: pointer;
+    border: var(--border-width) solid var(--border-default); border-radius: var(--radius-sm);
+    background: var(--surface-card); color: var(--text-muted);
+  }
+  .pdc__na:hover { border-color: var(--itq-orange); color: var(--itq-orange); }
+  .pdc__na.is-on { background: var(--text-muted); border-color: var(--text-muted); color: var(--text-on-status); }
+  .pdc__date { font-size: 0.72rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+  .pdc__note {
+    flex: 1; min-width: 14rem; font: inherit; font-size: 0.78rem; padding: 0.25rem 0.4rem;
+    border: var(--border-width) solid var(--border-default); border-radius: var(--radius-sm);
+    background: var(--surface-card); color: var(--text-body);
+  }
+  .pdc__note:focus { outline: none; border-color: var(--itq-orange); }
+  .pdc__empty { font-size: 0.8rem; color: var(--text-muted); margin: 0.3rem 0; }
+
+  @media print {
+    .pdc__toolbar, .pdc__filters, .pdc__copy, .pdc__doc { display: none !important; }
+    .pdc__check { break-inside: avoid; }
+    .pdc__note { border: none; border-bottom: 1px solid #999; }
+  }
+</style>
