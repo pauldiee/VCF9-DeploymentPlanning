@@ -5,6 +5,7 @@ import { GROUPS, SCOPES, defaultScopes, selectedChecks, inlineHtml } from '../..
 
 const docHref = withBase('docs/43-post-deploy-checks/');
 const testPlanHref = withBase('tools/test-plan/');
+const scriptHref = withBase('scripts/Test-VCFPostDeploy.ps1');
 
 // Pre-render the default scope so the list is readable (and indexable) before the
 // client script swaps in the saved scope and ticks.
@@ -30,6 +31,20 @@ const initial = selectedChecks(defaultScopes());
         the customer's files, not in a repo). Everything runs in your browser.
       </p>
     </header>
+
+    <section class="pdc__scriptbox" aria-labelledby="scriptHead">
+      <h2 id="scriptHead" class="pdc__scopehead">Run the script</h2>
+      <p>
+        The checks marked <span class="pdc__scripttag">Script</span> are read from vCenter by
+        <a href={scriptHref} download><code>Test-VCFPostDeploy.ps1</code></a> (read-only, PowerShell 7.4 and PowerCLI;
+        run it from the jump host against every vCenter):
+      </p>
+      <pre><code>.\Test-VCFPostDeploy.ps1 -vCenterServer vc-mgmt-a.sfo.rainpole.io,vc-wld01-a.sfo.rainpole.io -NtpServer ntp01.sfo.rainpole.io -LogManagementFqdn logs.sfo.rainpole.io</code></pre>
+      <p>
+        Load the <code>PostDeploy_*.json</code> it writes with <strong>Load</strong>: checks that pass are
+        ticked with the evidence as note, the others stay open with the script's finding on them.
+      </p>
+    </section>
 
     <section class="pdc__scopebox" aria-labelledby="scopeHead">
       <h2 id="scopeHead" class="pdc__scopehead">What did you deploy?</h2>
@@ -110,7 +125,13 @@ const initial = selectedChecks(defaultScopes());
     inlineHtml,
     buildMarkdown,
     buildCsv,
+    FINDINGS_STORE_KEY,
+    SCRIPTED,
+    coerceFindings,
+    parseScriptResult,
+    applyFindings,
     type CheckResults,
+    type Findings,
     type ScopeSelection,
     type ScopeId,
   } from '../../lib/post-deploy-checks';
@@ -120,6 +141,7 @@ const initial = selectedChecks(defaultScopes());
 
   let scopes: ScopeSelection = load(SCOPE_STORE_KEY, (v) => coerceScopes(v)) ?? defaultScopes();
   let results: CheckResults = load(RESULTS_STORE_KEY, (v) => coerceResults(v)) ?? {};
+  let findings: Findings = load(FINDINGS_STORE_KEY, (v) => coerceFindings(v)) ?? {};
   let hideClosed = false;
   let showCmd = true;
   /** Notes typed on a check that is still open; carried in when it is ticked or set N/A. */
@@ -181,6 +203,13 @@ const initial = selectedChecks(defaultScopes());
               ? `<div class="pdc__cmd"><button type="button" class="pdc__copy" data-copy="${esc(c.id)}" title="Copy command"><i class="fa-regular fa-copy" aria-hidden="true"></i> Copy</button><pre><code>${esc(c.cmd.code)}</code></pre></div>`
               : '';
           const scope = c.scope === 'always' ? '' : `<span class="pdc__scopetag">${esc(scopeLabel(c.scope))}</span>`;
+          const scripted = SCRIPTED.has(c.id)
+            ? '<span class="pdc__scripttag" title="Test-VCFPostDeploy.ps1 checks this one (see Run the script at the top)">Script</span>'
+            : '';
+          const f = findings[c.id];
+          const finding = f
+            ? `<p class="pdc__finding is-${f.status.toLowerCase()}"><strong>Script ${esc(f.status)}</strong> <span class="pdc__date">${esc(f.date)}</span> ${esc(f.summary)}</p>`
+            : '';
           return `<li class="pdc__check${cls}">
             <div class="pdc__checkhead">
               <label class="pdc__tick">
@@ -188,10 +217,11 @@ const initial = selectedChecks(defaultScopes());
                 <span class="pdc__id">${esc(c.id)}</span>
                 <strong>${inlineHtml(c.title)}</strong>
               </label>
-              ${scope}
+              ${scope}${scripted}
               <a class="pdc__doc" href="${esc(docBase)}#${esc(c.anchor)}" title="Why, and the sources (docs/43)">Why <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a>
             </div>
             <p class="pdc__why">${inlineHtml(c.why)}</p>
+            ${finding}
             <ol class="pdc__steps">${steps}</ol>
             ${cmd}
             <p class="pdc__pass"><em>Pass:</em> ${inlineHtml(c.pass)}</p>
@@ -306,11 +336,11 @@ const initial = selectedChecks(defaultScopes());
   });
 
   $('btnDlMd').addEventListener('click', () => {
-    download('vcf9-post-deploy-checklist.md', buildMarkdown(scopes, results, today()), 'text/markdown');
+    download('vcf9-post-deploy-checklist.md', buildMarkdown(scopes, results, today(), findings), 'text/markdown');
     msg('Downloaded vcf9-post-deploy-checklist.md');
   });
   $('btnDlCsv').addEventListener('click', () => {
-    download('vcf9-post-deploy-checklist.csv', buildCsv(scopes, results), 'text/csv');
+    download('vcf9-post-deploy-checklist.csv', buildCsv(scopes, results, findings), 'text/csv');
     msg('Downloaded vcf9-post-deploy-checklist.csv');
   });
   $('btnDlXlsx').addEventListener('click', async () => {
@@ -319,7 +349,7 @@ const initial = selectedChecks(defaultScopes());
     msg('Building workbook…');
     try {
       const { buildChecklistWorkbook } = await import('../../lib/post-deploy-checks-xlsx');
-      downloadBlob('vcf9-post-deploy-checklist.xlsx', await buildChecklistWorkbook(scopes, results, today()));
+      downloadBlob('vcf9-post-deploy-checklist.xlsx', await buildChecklistWorkbook(scopes, results, today(), findings));
       msg('Downloaded vcf9-post-deploy-checklist.xlsx');
     } catch (err) {
       msg('Excel export failed — use CSV instead');
@@ -331,7 +361,14 @@ const initial = selectedChecks(defaultScopes());
   $('btnPrint').addEventListener('click', () => window.print());
 
   $('btnSave').addEventListener('click', () => {
-    const payload = { tool: 'vcf9-post-deploy-checks', version: 1, savedAt: new Date().toISOString(), scopes, results };
+    const payload = {
+      tool: 'vcf9-post-deploy-checks',
+      version: 1,
+      savedAt: new Date().toISOString(),
+      scopes,
+      results,
+      findings,
+    };
     download('vcf9-post-deploy-checks.json', JSON.stringify(payload, null, 2), 'application/json');
     msg('Saved to vcf9-post-deploy-checks.json');
   });
@@ -343,10 +380,24 @@ const initial = selectedChecks(defaultScopes());
     if (!file) return;
     try {
       const data = JSON.parse(await file.text());
+      // The script's result is merged into the current list; a saved checklist replaces it.
+      const scripted = parseScriptResult(data);
+      if (scripted) {
+        findings = { ...findings, ...scripted };
+        const ticked = applyFindings(results, scripted);
+        const notOk = Object.values(scripted).filter((x) => x.status !== 'PASS').length;
+        store(FINDINGS_STORE_KEY, findings);
+        saveResults();
+        render();
+        msg(`Script result loaded: ${ticked} ticked, ${notOk} to look at`);
+        return;
+      }
       if (!data || data.tool !== 'vcf9-post-deploy-checks') throw new Error('shape');
       results = coerceResults(data.results);
+      findings = coerceFindings(data.findings);
       scopes = coerceScopes(data.scopes) ?? defaultScopes();
       saveResults();
+      store(FINDINGS_STORE_KEY, findings);
       store(SCOPE_STORE_KEY, scopes);
       renderScopes();
       render();
@@ -366,7 +417,9 @@ const initial = selectedChecks(defaultScopes());
     }
     resetArmedAt = 0;
     results = {};
+    findings = {};
     saveResults();
+    store(FINDINGS_STORE_KEY, findings);
     render();
     msg('Checklist cleared');
   });
@@ -379,6 +432,13 @@ const initial = selectedChecks(defaultScopes());
   .pdc { max-width: 960px; }
   .pdc__head h1 { margin: 0.2rem 0 0.6rem; }
   .pdc__lede { color: var(--text-muted); max-width: 74ch; }
+  .pdc__scriptbox { margin: 0 0 1rem; padding: 0.75rem 1rem; border-left: 3px solid var(--accent, #0b6e99); background: var(--surface-2, rgba(0,0,0,0.03)); }
+  .pdc__scriptbox p { margin: 0.25rem 0; }
+  .pdc__scripttag { font-size: 0.75rem; padding: 0.05rem 0.45rem; border-radius: 999px; border: 1px solid currentColor; opacity: 0.75; margin-left: 0.4rem; }
+  .pdc__finding { margin: 0.4rem 0; padding: 0.35rem 0.6rem; border-radius: 4px; font-size: 0.9rem; }
+  .pdc__finding.is-pass { background: rgba(34, 139, 34, 0.1); }
+  .pdc__finding.is-warn { background: rgba(218, 165, 32, 0.15); }
+  .pdc__finding.is-fail { background: rgba(200, 40, 40, 0.12); }
 
   .pdc__scopebox {
     margin: 0 0 0.8rem; padding: 0.6rem 0.75rem;

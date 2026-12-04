@@ -9,11 +9,12 @@ import {
   scopeLabel,
   selectedChecks,
   type CheckResults,
+  type Findings,
   type ScopeSelection,
 } from './post-deploy-checks';
 
-const HEADERS = ['ID', 'Group', 'Scope', 'Check', 'What to do', 'Command', 'Pass', 'Status', 'Date', 'Note', 'Details'];
-const COLS = [6, 18, 16, 40, 70, 60, 50, 10, 12, 36, 40];
+const HEADERS = ['ID', 'Group', 'Scope', 'Check', 'What to do', 'Command', 'Pass', 'Status', 'Date', 'Note', 'Script', 'Details'];
+const COLS = [6, 18, 16, 40, 70, 60, 50, 10, 12, 36, 50, 40];
 /** Header row of the table; data starts one below. */
 const HEAD_ROW = 9;
 
@@ -21,6 +22,7 @@ export async function buildChecklistWorkbook(
   scopes: ScopeSelection,
   results: CheckResults,
   preparedOn: string,
+  findings: Findings = {},
 ): Promise<Blob> {
   const list = selectedChecks(scopes);
   const first = HEAD_ROW + 1;
@@ -64,6 +66,10 @@ export async function buildChecklistWorkbook(
       { v: r ? (r.status === 'done' ? 'Done' : 'N/A') : 'Open', s: STYLE.BODY_CENTER },
       { v: r?.date ?? '', s: STYLE.BODY_CENTER },
       { v: r?.note ?? '', s: STYLE.BODY },
+      {
+        v: findings[c.id] ? `${findings[c.id].status} (${findings[c.id].date}): ${findings[c.id].summary}` : '',
+        s: STYLE.BODY,
+      },
       { v: docUrl(c), s: STYLE.BODY },
     ];
   });
@@ -73,8 +79,8 @@ export async function buildChecklistWorkbook(
     rows,
     cols: COLS,
     freezeAtRow: HEAD_ROW + 1,
-    autoFilter: `A${HEAD_ROW}:K${last}`,
-    merges: ['A1:F1', 'A7:K7'],
+    autoFilter: `A${HEAD_ROW}:L${last}`,
+    merges: ['A1:F1', 'A7:L7'],
     validations: [{ sqref: statusRange, values: ['Open', 'Done', 'N/A'] }],
     conditionalFormats: [
       { sqref: statusRange, equals: 'Done', dxf: DXF.PASS },

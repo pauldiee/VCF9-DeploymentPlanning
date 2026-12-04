@@ -47,6 +47,22 @@ To work through them and tick them off, use the interactive
 pick what you deployed, and per check you get the steps, the command and the
 pass condition, with export to Excel, CSV or Markdown.
 
+The vCenter-side checks (1, 5, 7a, 10, 11, 12b, 13a and 15b) can also be run
+in one go with the read-only script
+[`Test-VCFPostDeploy.ps1`](https://vcf-planning.hollebollevsan.nl/scripts/Test-VCFPostDeploy.ps1),
+against every vCenter at once:
+
+```powershell
+.\Test-VCFPostDeploy.ps1 -vCenterServer <mgmt-vcenter-fqdn>,<wld-vcenter-fqdn> `
+    -NtpServer <ntp1>,<ntp2> -LogManagementFqdn <log-management-fqdn>
+```
+
+It prints PASS, WARN or FAIL per check with what it found, and writes a JSON
+that the checklist tool loads (**Load**): passing checks are ticked with the
+evidence as note, the others stay open with the finding. `-SendSyslogMark`
+also sends the 12b marker from every host. Everything else in this page
+still needs a look in VCF Operations.
+
 ---
 
 ## 2. Before you start

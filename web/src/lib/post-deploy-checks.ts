@@ -576,6 +576,78 @@ export function coerceResults(v: unknown): CheckResults {
   return out;
 }
 
+// --- Findings from tools/Test-VCFPostDeploy.ps1 ------------------------------------
+// The script's JSON (tool: 'vcf9-post-deploy-script') is loaded next to the ticks:
+// a PASS ticks the check (when it is still open), WARN and FAIL leave it open, and
+// every finding stays visible on its check and in the exports.
+
+export const FINDINGS_STORE_KEY = 'vcf9-postdeploy-findings';
+export const SCRIPT_TOOL_ID = 'vcf9-post-deploy-script';
+export const SCRIPT_URL = 'https://vcf-planning.hollebollevsan.nl/scripts/Test-VCFPostDeploy.ps1';
+
+/** The checks Test-VCFPostDeploy.ps1 reads from vCenter. */
+export const SCRIPTED = new Set(['1', '5', '7a', '10', '11', '12b', '13a', '15b']);
+
+export type FindingStatus = 'PASS' | 'WARN' | 'FAIL';
+
+export interface Finding {
+  status: FindingStatus;
+  summary: string;
+  /** yyyy-mm-dd of the script run. */
+  date: string;
+}
+
+export type Findings = Record<string, Finding>;
+
+export function coerceFindings(v: unknown): Findings {
+  const out: Findings = {};
+  if (!v || typeof v !== 'object') return out;
+  const ids = new Set(CHECKS.map((c) => c.id));
+  for (const [k, f] of Object.entries(v as Record<string, unknown>)) {
+    if (!ids.has(k) || !f || typeof f !== 'object') continue;
+    const o = f as Record<string, unknown>;
+    if (o.status !== 'PASS' && o.status !== 'WARN' && o.status !== 'FAIL') continue;
+    out[k] = {
+      status: o.status,
+      summary: typeof o.summary === 'string' ? o.summary : '',
+      date: typeof o.date === 'string' ? o.date : '',
+    };
+  }
+  return out;
+}
+
+/**
+ * Reads the script's JSON. Returns the findings per check id, or null when the
+ * file is not a script result. Unknown check ids are ignored.
+ */
+export function parseScriptResult(data: unknown): Findings | null {
+  if (!data || typeof data !== 'object') return null;
+  const d = data as Record<string, unknown>;
+  if (d.tool !== SCRIPT_TOOL_ID || !Array.isArray(d.checks)) return null;
+  const date = typeof d.ranAt === 'string' ? d.ranAt.slice(0, 10) : '';
+  const raw: Record<string, unknown> = {};
+  for (const c of d.checks as Record<string, unknown>[]) {
+    if (c && typeof c.id === 'string') raw[c.id] = { status: c.status, summary: c.summary, date };
+  }
+  return coerceFindings(raw);
+}
+
+/** Applies findings to the ticks: a PASS closes a still-open check with the evidence as note. */
+export function applyFindings(results: CheckResults, findings: Findings): number {
+  let ticked = 0;
+  for (const [id, f] of Object.entries(findings)) {
+    if (f.status === 'PASS' && !results[id]) {
+      results[id] = { status: 'done', date: f.date, note: `Script: ${f.summary}` };
+      ticked++;
+    }
+  }
+  return ticked;
+}
+
+function findingText(f: Finding | undefined): string {
+  return f ? `${f.status} (${f.date}): ${f.summary}` : '';
+}
+
 export function selectedChecks(scopes: ScopeSelection): Check[] {
   const on = new Set(scopes);
   return CHECKS.filter((c) => on.has(c.scope));
@@ -635,7 +707,12 @@ function statusWord(r: CheckResult | undefined): string {
   return r.status === 'done' ? 'Done' : 'N/A';
 }
 
-export function buildMarkdown(scopes: ScopeSelection, results: CheckResults, today: string): string {
+export function buildMarkdown(
+  scopes: ScopeSelection,
+  results: CheckResults,
+  today: string,
+  findings: Findings = {},
+): string {
   const list = selectedChecks(scopes);
   const st = checkStats(scopes, results);
   const lines: string[] = [];
@@ -645,12 +722,15 @@ export function buildMarkdown(scopes: ScopeSelection, results: CheckResults, tod
   lines.push(`Scope: ${scopes.map(scopeLabel).join(', ')}  `);
   lines.push(`Result: ${st.done} done, ${st.na} N/A, ${st.open} open of ${st.total}`);
   lines.push('');
-  lines.push('| # | Check | Scope | Status | Date | Note |');
-  lines.push('| --- | --- | --- | --- | --- | --- |');
+  lines.push('| # | Check | Scope | Status | Date | Note | Script |');
+  lines.push('| --- | --- | --- | --- | --- | --- | --- |');
   for (const c of list) {
     const r = results[c.id];
     const note = (r?.note ?? '').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
-    lines.push(`| ${c.id} | ${plain(c.title)} | ${scopeLabel(c.scope)} | ${statusWord(r)} | ${r?.date ?? ''} | ${note} |`);
+    const fnd = findings[c.id]?.status ?? '';
+    lines.push(
+      `| ${c.id} | ${plain(c.title)} | ${scopeLabel(c.scope)} | ${statusWord(r)} | ${r?.date ?? ''} | ${note} | ${fnd} |`,
+    );
   }
   for (const g of GROUPS) {
     const inGroup = list.filter((c) => c.group === g);
@@ -675,6 +755,7 @@ export function buildMarkdown(scopes: ScopeSelection, results: CheckResults, tod
       lines.push(`**Pass:** ${c.pass}`);
       lines.push('');
       lines.push(`Status: ${statusWord(r)}${r?.date ? ` (${r.date})` : ''}${r?.note ? ` — ${r.note}` : ''}  `);
+      if (findings[c.id]) lines.push(`Script: ${findingText(findings[c.id])}  `);
       lines.push(`Details: ${docUrl(c)}`);
     }
   }
@@ -686,8 +767,10 @@ function csvCell(s: string): string {
   return /[",\r\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
-export function buildCsv(scopes: ScopeSelection, results: CheckResults): string {
-  const rows = [['ID', 'Group', 'Scope', 'Check', 'What to do', 'Command', 'Pass', 'Status', 'Date', 'Note', 'Details']];
+export function buildCsv(scopes: ScopeSelection, results: CheckResults, findings: Findings = {}): string {
+  const rows = [
+    ['ID', 'Group', 'Scope', 'Check', 'What to do', 'Command', 'Pass', 'Status', 'Date', 'Note', 'Script', 'Details'],
+  ];
   for (const c of selectedChecks(scopes)) {
     const r = results[c.id];
     rows.push([
@@ -701,6 +784,7 @@ export function buildCsv(scopes: ScopeSelection, results: CheckResults): string 
       statusWord(r),
       r?.date ?? '',
       r?.note ?? '',
+      findingText(findings[c.id]),
       docUrl(c),
     ]);
   }
