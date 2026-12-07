@@ -1,5 +1,13 @@
 # Changelog
 
+## v7.3.1 – 2026-12-07
+- **iSCSI-Boot Hosts: KBs read and quoted (#495).** §6 now quotes KB 324895
+  (dependent hardware iSCSI has no SAN boot), KB 415469 and KB 439878 (the
+  Installer and commissioning refuse a second NIC on vSwitch0 or a second
+  standard switch, which an iBFT boot path brings) and KB 439437 (VMkernel
+  port groups on the standard switch, VCF 5.2.3). KB 413045 is no longer
+  available and was dropped. The iBFT row in §2 points to these errors.
+
 ## v7.3.0 – 2026-12-07
 - **New: `docs/44-iscsi-boot-hosts.md` (#495).** ESX hosts that boot from an
   iSCSI LUN and VCF 9.1: the two boot methods vSphere 9.1 lists (independent

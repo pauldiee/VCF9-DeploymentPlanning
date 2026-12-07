@@ -19,7 +19,8 @@ covers that (iSCSI as principal storage is converge/import only).
 > iSCSI Disk*, *Preparing ESX Hosts for VCF or vSphere Foundation*, *Commission
 > ESX Hosts*, *Supported and Not Supported Configurations to Converge to VCF*;
 > all last updated 2026-12-03), read verbatim on 2026-12-07. KB 380716 and
-> KB 314320 were read verbatim earlier (see §5).
+> KB 314320 were read verbatim earlier (see §5); KB 324895, 415469, 439437 and
+> 439878 on 2026-12-07 (see §6).
 > **Broadcom has no page that describes VCF bring-up, commissioning or converge
 > for iSCSI-boot hosts.** The route table in §2 is this repo's reading of the
 > host criteria on those pages, not a stated Broadcom rule. Nothing on this
@@ -96,7 +97,7 @@ Read against those criteria:
 | Boot method | Bring-up | Commissioning | Converge / import |
 | ----------- | -------- | ------------- | ----------------- |
 | **Independent hardware iSCSI HBA** | **Fits.** No vmnic, VMkernel adapter or switch for the boot path, so the host can look exactly like a local-boot host. | **Fits**, same reason. | **Fits.** |
-| **Software iSCSI with iBFT** | **Doesn't fit the documented criteria.** The boot path needs its own VMkernel adapter on a switch with the iBFT NIC as uplink, next to the management NIC. That is a second NIC on a standard switch (or a second standard switch), where the criteria allow one. Broadcom documents no exception and no workaround. | **Doesn't fit**, for the same reason: *"only one can be connected to a standard switch"*. | **The only route the documented criteria leave open**, and only if the iSCSI boot VMkernel adapter runs on the vDS with a static IP. A standard switch may stay, but only without VMkernel interfaces on it. Whether an iBFT boot VMkernel adapter on a vDS survives a reboot on ESX 9.1 is **not documented and not tested here** (§6). |
+| **Software iSCSI with iBFT** | **Doesn't fit the documented criteria.** The boot path needs its own VMkernel adapter on a switch with the iBFT NIC as uplink, next to the management NIC. That is a second NIC on a standard switch (or a second standard switch), where the criteria allow one. Broadcom documents no exception and no workaround; the validation errors for both cases are in §6 (KB 415469, KB 439878). | **Doesn't fit**, for the same reason: *"only one can be connected to a standard switch"*. | **The only route the documented criteria leave open**, and only if the iSCSI boot VMkernel adapter runs on the vDS with a static IP. A standard switch may stay, but only without VMkernel interfaces on it. Whether an iBFT boot VMkernel adapter on a vDS survives a reboot on ESX 9.1 is **not documented and not tested here** (§6). |
 
 What that means in practice:
 
@@ -226,15 +227,39 @@ rely on the route table in §2.
 
 - **iBFT boot VMkernel adapter on a vDS in ESX 9.1.** Not documented on the
   9.1 pages read. Test it in a lab (§3.3 + a reboot) before a converge.
-- **Installer and commissioning validation messages.** Search results point to
-  KBs about validation failing on extra VMkernel adapters or an extra standard
-  switch (KB 415469, KB 439437, KB 439878). They could not be read on
-  2026-12-07 because Broadcom's knowledge base now needs a sign-in, so they are
-  **not quoted here**. Read them before you cite them.
-- **Dependent hardware iSCSI boot.** KB 324895's title says a dependent hardware
-  iSCSI adapter doesn't support boot from an iSCSI SAN; the article itself was
-  not readable on 2026-12-07. The vSphere 9.1 page in §1 agrees by leaving the
-  method out.
+- **What the validation says about an iBFT host.** Three KBs (read verbatim on
+  2026-12-07, signed in) show how the Installer and commissioning react to
+  extra standard-switch configuration. None of them mentions iSCSI boot, so
+  how an iBFT host fails exactly is still **not tested here**, but they match
+  the "doesn't fit" reading in §2:
+  - [KB 439878](https://knowledge.broadcom.com/external/article/439878/adding-an-esxi-host-fails-because-of-the.html)
+    (VCF 9.0.2, commissioning): the error is *"Host MUST have only one
+    Standard Switch. Host has 2 Standard Switches."* and *"VCF expects only one
+    VSS before the VSS to distributed switch (vDS) migration occurs."* An iBFT
+    boot path on its own standard switch hits this.
+  - [KB 415469](https://knowledge.broadcom.com/external/article/415469/vcf-90-installer-validation-fails-at-esx.html)
+    (VCF 9.x, Installer and commissioning): *"has 2 Physical NICs connected to
+    vSphere Standard Switch vSwitch0 (Expecting 1)"*. The fix is to remove the
+    extra uplink, and *"Verify that the removed physical NIC is left in an
+    unclaimed state. It must not be left in an unused state."* An iBFT NIC added
+    to vSwitch0 hits this.
+  - [KB 439437](https://knowledge.broadcom.com/external/article/439437/host-validation-fails-with-error-host-fo.html)
+    (environment VCF 5.2.3): *"Found [VMkernel] portgroups on vSphere standard
+    switch. Allowed portgroups must be [Management Network]"*, citing
+    *"SDDC Manager's strict prerequisite that only the default "Management
+    Network" port group can exist on the standard switch prior to
+    commissioning."* Written for 5.2.3; not confirmed for 9.1.
+- **Dependent hardware iSCSI boot.**
+  [KB 324895](https://knowledge.broadcom.com/external/article/324895/dependent-hardware-iscsi-adapter-does-no.html)
+  (read verbatim 2026-12-07): *"Dependent hardware iSCSI adapter does not
+  support boot from an iSCSI SAN."* Its resolution: *"use software iSCSI
+  adapters and network adapters for iSCSI boot from SAN work."* The KB lists
+  ESXi 6.7, 7.0.0 and 8.0.x only; the vSphere 9.1 page in §1 agrees by leaving
+  the method out.
+- **iSCSI at commissioning in 9.0.** Search results pointed to KB 413045
+  (*Unable to add hosts to VCF*); on 2026-12-07 Broadcom answered *"The
+  article is no longer available or you are not authorised to view it."*
+  Not used.
 
 ---
 
@@ -248,4 +273,8 @@ rely on the route table in §2.
 - [Supported and Not Supported Configurations to Converge to VCF](https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/deployment/converging-your-existing-vsphere-infrastructure-to-a-vcf-or-vvf-platform-/supported-and-not-supported-configurations.html) — VCF 9.1, network rules for converge
 - [KB 380716 — Remote Boot Device Failure Monitoring in vSphere 9.0](https://knowledge.broadcom.com/external/article/380716)
 - [KB 314320 — Configuring ESXi coredump to file instead of partition](https://knowledge.broadcom.com/external/article/314320/configuring-esxi-coredump-to-file-instea.html)
+- [KB 324895 — Dependent hardware iSCSI adapter does not support boot from an iSCSI SAN](https://knowledge.broadcom.com/external/article/324895/dependent-hardware-iscsi-adapter-does-no.html)
+- [KB 415469 — VCF 9.0 Installer validation fails at ESX Host Configuration (2 physical NICs on vSwitch0)](https://knowledge.broadcom.com/external/article/415469/vcf-90-installer-validation-fails-at-esx.html)
+- [KB 439437 — Host validation fails: VMkernel port groups on the standard switch](https://knowledge.broadcom.com/external/article/439437/host-validation-fails-with-error-host-fo.html)
+- [KB 439878 — Adding an ESXi host fails because of an additional standard switch](https://knowledge.broadcom.com/external/article/439878/adding-an-esxi-host-fails-because-of-the.html)
 - Related pages: [`40-host-commissioning.md`](40-host-commissioning.md), [`11-esx-coredump.md`](11-esx-coredump.md), [`29-single-pnic-build.md`](29-single-pnic-build.md), [`35-bringup-json.md`](35-bringup-json.md)
