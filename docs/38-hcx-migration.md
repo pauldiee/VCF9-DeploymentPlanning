@@ -14,7 +14,9 @@ is still a manual OVA install.
 > **Evidence level:** sourced from Broadcom TechDocs (the *VCF Operations HCX*
 > user guide for VCF 9.1, pages last updated 2026-10-29, and the VCF 9.1
 > release notes), Broadcom KB articles and Broadcom's own *Workload Mobility
-> with VCF Operations HCX 9.1* blog series, read on 2026-11-04. **Not lab- or
+> with VCF Operations HCX 9.1* blog series, read on 2026-11-04. §3.1 (IP
+> addresses per site) was re-read against the HCX 9.1 pages and KB 446376 on
+> 2026-12-07. **Not lab- or
 > field-verified in this repo.** Where a step comes from the blog series rather
 > than TechDocs, it says so. HCX changes quickly between releases, so re-check
 > the [Interoperability Matrix][interop] and the release notes before you start.
@@ -149,19 +151,146 @@ What this means for you:
 
 ### 3.1 Names and addresses
 
-Per site:
+HCX needs addresses of two kinds, on **each** site: one for the **HCX
+Manager**, and a **pool per network profile** for the service mesh appliances
+(IX, NE and, for OS Assisted Migration, the sentinel appliances). The source
+(legacy) and the destination (VCF 9.1) each have their own manager, their own
+network profiles and their own pools. Broadcom's blog: *"Reserving IP addresses
+is necessary for both the source and target VCF 9.1 environments"* ([part
+2][blog2]).
+
+Checklist per site:
 
 - [ ] One **HCX Manager** FQDN and IP, with forward and reverse DNS records
       created **before** the deploy. The VCF Operations wizard checks the
       record exists.
-- [ ] An **IP range per network profile** (see 3.2) big enough for every IX,
-      NE, WAN-OPT and standby NE appliance you plan, plus spare for a
-      redeploy.
-- [ ] NTP and DNS reachable from both managers.
+- [ ] Per network profile: a **port group or NSX network**, its **gateway,
+      prefix, MTU and DNS**, and an **IP pool** that is free on that network
+      (see the counts below).
+- [ ] NTP and DNS reachable from both managers and from the appliance
+      management networks.
 
-Example values, Rainpole-style: `hcx01.sfo.rainpole.io` on the VCF 9.1 side,
-`hcx01.lax.rainpole.io` on the legacy side, management ranges
-`10.11.10.60-10.11.10.69` and `10.12.10.60-10.12.10.69`.
+#### The HCX Manager
+
+| | Source (legacy) | Destination (VCF 9.1) |
+| --- | --- | --- |
+| **How it's deployed** | OVA on the legacy vCenter (§5) | From VCF Operations (§4) |
+| **What you enter** | FQDN, static IP, prefix, gateway, DNS, NTP in the OVF template | Only the FQDN (and passwords); the DNS record must exist |
+| **Network** | A port group that reaches the legacy vCenter, its SSO, the legacy NSX Manager if you register it, DNS and NTP | Placed by VCF Operations. The pages read for this guide don't say which network it lands on or where the IP comes from (only that the FQDN's DNS record must exist); check it in the deploy's validation step and reserve the address in IPAM |
+| **Must reach** | The destination HCX Manager on TCP 443 (the site pair starts here) | Its domain's vCenter and NSX (registered automatically) |
+
+The manager itself uses **one** interface: *"The HCX appliance only uses a
+management interface, it does not use other network profile networks."*
+([Network Profile Considerations and Concepts][npc]).
+
+#### The service mesh appliances: one IP per network profile
+
+What a network profile is, from [Network Profile Considerations and
+Concepts][npc] (HCX 9.1): *"One underlying vSphere Port Group (VSS or VDS) or
+NSX-based network"*, *"IP address information: gateway IP, the network prefix
+and MTU, and DNS"*, and *"A pool of IP addresses reserved for the HCX appliance
+to use during service mesh deployments."*
+
+How addresses are consumed, from the same page:
+
+- *"When a network profile network is used in a service mesh, each HCX
+  appliance consumes a single IP address out of the configured IP pool."*
+- *"if the same network profile is assigned for management and Uplink, one IP
+  address is used, not two."* One shared network means one vNIC and one IP;
+  a dedicated network per traffic type means one vNIC and one IP in each.
+- *"When service mesh is deployed, every network profile that is included in
+  the compute profile configuration is used."*
+
+Which appliance uses which traffic type:
+
+| Appliance | Traffic types (one IP in each distinct network profile) |
+| --- | --- |
+| **HCX-IX** (migrations) | Uplink, Management, vMotion, Replication |
+| **HCX-NET-EXT** (network extension) | Uplink, Management |
+| **HCX-SGW** (source, OSAM) | Management, Guest Network |
+| **HCX-SDR** (destination, OSAM) | Management |
+| **HCX-SRG** (OSAM) | Management, Guest Network |
+
+The page lists HCX-WAN-OPT without traffic types; count it separately if you
+deploy it.
+
+#### Count the pool per site
+
+Count every appliance on the site, including **NE HA standbys** (*"You must
+configure the network extension appliance count in the service mesh to include
+all planned standalone, HA Active, and HA Standby appliances"*,
+[System Requirements][sysreq]), and do it for **each service mesh**. Then add
+spare: during an upgrade or redeploy *"a second appliance is created for
+operation"* ([System Requirements][sysreq]). The page says that about storage;
+it doesn't say whether the second appliance takes pool addresses, so keep at
+least one spare per appliance in each pool.
+
+Worked example, **one service mesh, one IX and one NE HA pair** (two NE
+appliances), with separate management, uplink, vMotion and replication
+profiles. The same count applies **on each site**:
+
+| Network profile | IX | NE (2) | In use | With spare (one per appliance) |
+| --- | --- | --- | --- | --- |
+| Management | 1 | 2 | 3 | 6 |
+| Uplink | 1 | 2 | 3 | 6 |
+| vMotion | 1 | – | 1 | 2 |
+| Replication | 1 | – | 1 | 2 |
+
+Share management, uplink and replication on one network (Broadcom's
+*configuration 1*) and that becomes **3 in use** in one pool plus 1 for vMotion.
+More networks to extend means more NE appliances: on an NSX destination,
+*"Additional network extension appliances are required when extending more than
+8 networks"* (7 with the enhanced appliances, which can also carry up to 128
+extensions per vNIC; [Requirements for Network Extension][nereq]).
+
+#### Rules for the pools and networks
+
+- **No overlap between profiles.** In HCX 9.1, overlapping ranges or subnets
+  between network profiles make the service mesh fail with *"LR port creation
+  failed"* on the IX's `management-dp_uplink` interface. The fix: *"ensure
+  there are no overlapping IP ranges or subnets between different profiles at
+  either the source or destination sites"*, then redeploy the service mesh
+  ([KB 446376](https://knowledge.broadcom.com/external/article/446376/error-lr-port-creation-failed-during-ser.html)).
+- **The addresses must really be free.** *"Ensure these IPs are free and
+  available on the network"* ([blog part 2][blog2]). Exclude them from DHCP
+  scopes and IPAM.
+- **Uplink reachability between the sites.** The IX and NE build their tunnels
+  from uplink to uplink. In a shared configuration (*configuration 1*),
+  *"the management IP addresses assigned to HCX appliances at the destination"*
+  must be *"fully reachable from the source HCX appliances without NAT
+  translation"* ([Network Profile Considerations and Concepts][npc]).
+- **Over the internet:** the destination uplink profile carries **public**
+  IPs (*"Destination NAT configurations are not supported"*); the source
+  appliances don't need public IPs and *"can be configured using traditional
+  SNAT"* ([Network Profile Considerations and Concepts][npc]).
+- **Replication profile only with a replication VMkernel.** A dedicated
+  replication profile *"is only possible when the cluster hosts use a dedicated
+  Replication VMkernel network"*, and NFC never uses it: *"The HCX appliance
+  always uses its Management interface for vSphere Replication NFC traffic."*
+  Without one, replication falls back to the management profile.
+- **vMotion profile on the vMotion network.** It must reach the hosts'
+  vMotion VMkernel ports; if it sits on another (routed) subnet, Broadcom's
+  blog says to define a static route in the profile ([part 2][blog2]).
+- **MTU per profile** matches the VMkernel ports on that network: a 9000 MTU
+  network gets a 9000 profile, not the default 1500 ([part 2][blog2]).
+
+Example values, Rainpole-style, for the worked example above:
+
+| Site | Profile | Network | Range | Gateway / prefix |
+| --- | --- | --- | --- | --- |
+| VCF 9.1 (`sfo`) | HCX Manager | Management | `hcx01.sfo.rainpole.io` = `10.11.10.59` | `10.11.10.1/24` |
+| VCF 9.1 (`sfo`) | Management | Management VLAN | `10.11.10.60-10.11.10.65` | `10.11.10.1/24` |
+| VCF 9.1 (`sfo`) | Uplink | HCX uplink VLAN | `10.11.40.10-10.11.40.15` | `10.11.40.1/24` |
+| VCF 9.1 (`sfo`) | vMotion | vMotion VLAN | `10.11.11.60-10.11.11.61` | `10.11.11.1/24` |
+| VCF 9.1 (`sfo`) | Replication | Replication VLAN | `10.11.14.60-10.11.14.61` | `10.11.14.1/24` |
+| Legacy (`lax`) | HCX Manager | Management | `hcx01.lax.rainpole.io` = `10.12.10.59` | `10.12.10.1/24` |
+| Legacy (`lax`) | Management | Management VLAN | `10.12.10.60-10.12.10.65` | `10.12.10.1/24` |
+| Legacy (`lax`) | Uplink | HCX uplink VLAN | `10.12.40.10-10.12.40.15` | `10.12.40.1/24` |
+| Legacy (`lax`) | vMotion | vMotion VLAN | `10.12.11.60-10.12.11.61` | `10.12.11.1/24` |
+| Legacy (`lax`) | Replication | Replication VLAN | `10.12.14.60-10.12.14.61` | `10.12.14.1/24` |
+
+The two uplink networks must route to each other; the firewall flows between
+them are in §3.4.
 
 ### 3.2 Network profiles
 
@@ -905,6 +1034,10 @@ The 9.1.1 workbook no longer has the sheet.
 - [Software Version Requirements][swreq] (TechDocs, VCF 9.1)
 - [System Requirements][sysreq] (TechDocs, VCF 9.1)
 - [Requirements for Network Extension][nereq] (TechDocs, VCF 9.1)
+- [Network Profile Considerations and Concepts][npc] (TechDocs, VCF 9.1; read
+  2026-12-07, last updated 2026-12-03)
+- [KB 446376](https://knowledge.broadcom.com/external/article/446376/error-lr-port-creation-failed-during-ser.html)
+  (overlapping network profile ranges, HCX 9.1)
 - [What's new: VCF Operations 9.1][whatsnew] (VCF 9.1.0 release notes)
 - Broadcom blog series, *The Complete Guide to Workload Mobility with VMware
   Cloud Foundation Operations HCX 9.1*: [part 1, deployment][blog1];
@@ -917,6 +1050,7 @@ The 9.1.1 workbook no longer has the sheet.
 [swreq]: https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/workload-mobility/vmware-hcx-user-guide-vcf-9-0/preparing-for-hcx-installations/software-version-requirements.html
 [sysreq]: https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/workload-mobility/vmware-hcx-user-guide-vcf-9-0/preparing-for-hcx-installations/system-requirements-for-hcx.html
 [nereq]: https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/workload-mobility/vmware-hcx-user-guide-vcf-9-0/extending-networks-with-vmware-hcx/about-vmware-hcx-network-extension/requirements-for-network-extension.html
+[npc]: https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/workload-mobility/getting-started-with-vmware-hcx-vcf-9-0/hcx-deployment-considerations/network-profile-considerations-and-concepts.html
 [neabout]: https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/workload-mobility/vmware-hcx-user-guide-vcf-9-0/extending-networks-with-vmware-hcx/about-vmware-hcx-network-extension.html
 [nerestr]: https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/workload-mobility/vmware-hcx-user-guide-vcf-9-0/extending-networks-with-vmware-hcx/about-vmware-hcx-network-extension/restrictions-and-limitations-for-network-extension.html
 [neext]: https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/workload-mobility/vmware-hcx-user-guide-vcf-9-0/extending-networks-with-vmware-hcx/extending-networks-using-vmware-hcx.html

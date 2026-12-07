@@ -1,5 +1,21 @@
 # Changelog
 
+## v7.3.4 – 2026-12-07
+- **HCX Migration: IP addresses per site worked out (#498).** `docs/38` §3.1
+  now covers, for the source and the destination separately: the HCX Manager
+  (what you enter, which network, what it must reach), what a network profile
+  holds, how the service mesh appliances consume addresses (one IP per
+  distinct network profile, the traffic types per appliance), how to count a
+  pool including NE HA standbys and spare, a worked count, the rules for the
+  pools (no overlap between profiles, KB 446376; uplink reachability; public
+  IPs and SNAT over the internet; replication profile only with a replication
+  VMkernel; vMotion routing; MTU) and Rainpole example values for both sites.
+  Sourced from the HCX 9.1 *Network Profile Considerations and Concepts*,
+  *System Requirements* and *Requirements for Network Extension* pages (read
+  verbatim 2026-12-07), KB 446376 and Broadcom's blog part 2. Where the
+  destination HCX Manager gets its IP isn't stated in those sources; the page
+  says so.
+
 ## v7.3.3 – 2026-12-07
 - **Cluster Expansion: a software-iSCSI host, start to finish (#497).** New
   `docs/25` §5.6: one checklist for adding a host to a converged or imported
