@@ -28,6 +28,43 @@ covers that (iSCSI as principal storage is converge/import only).
 
 ---
 
+## In short: what to do and what not to do
+
+**Step 1: find out how the host boots.** Run
+`esxcli storage core adapter list` and `esxcli iscsi ibftboot get` (§4). There
+are three answers, and everything else depends on which one you get:
+
+| The host boots via | What it means |
+| ------------------ | ------------- |
+| **An independent hardware iSCSI HBA** | Treat it like a host with a local boot disk. Every route into VCF is open. |
+| **Software iSCSI with iBFT** (the NIC's firmware logs in, ESX takes over with a VMkernel adapter) | Only **converge / import** of an existing cluster fits. No bring-up, no commissioning. |
+| **Dependent hardware iSCSI** (a NIC with iSCSI offload) | Not a supported boot method (KB 324895). Don't build on it. |
+
+**Step 2: pick your situation.**
+
+| Situation | Do | Don't |
+| --------- | -- | ----- |
+| **New build** (bring-up of a new management domain) | Boot from an independent hardware iSCSI HBA, a local boot device, or FC. | Don't build on software iSCSI with iBFT. The Installer only allows one NIC on one standard switch, and the iBFT boot path needs a second one (§2, KB 415469 / 439878). |
+| **Adding hosts to an existing VCF domain** (commissioning) | Same as a new build: HBA, local or FC boot. | Don't commission an iBFT host. Don't remove or move its iBFT NIC or VMkernel adapter just to pass validation: Broadcom documents no supported way, and a mistake only shows on the next reboot (§3.3). |
+| **An existing vSphere cluster on iBFT boot moves to VCF** | Use **converge** (management domain) or **import** (workload domain). First move the boot VMkernel adapter to its own distributed port group with a static IP, the iBFT NICs as its only active uplinks (§3.3). Reboot **one host at a time** and check it comes back (§4). Try it in a lab first: this layout is not tested here (§6). | Don't start the converge before every host has survived a reboot with the new layout. Don't use DHCP on the boot VMkernel adapter. Don't let other traffic or NSX use the iBFT NICs. |
+| **Adding a host to such a converged or imported cluster later** | Build the host with the same layout and add it in the vSphere Client (§2). | Don't use the commissioning workflow for it. |
+| **The server only offers dependent hardware iSCSI** | Boot locally or choose another method; ask the hardware vendor. | Don't design the boot on it. |
+
+**For every host that boots from a SAN LUN:**
+
+- **Do** give each host its own boot LUN, visible only to that host, and use
+  static IP addresses (§1, §3.1).
+- **Do** give the boot LUN two paths. ESX 9 stops the host with a purple
+  screen when its boot device stays unreachable for 160 seconds (§5,
+  KB 380716).
+- **Do** send coredumps to a network Dump Collector (§5).
+- **Don't** put VMFS datastores on the boot LUN (§1).
+- **Don't** plan a diagnostic partition on the SAN LUN for an iBFT host (§5).
+
+The sections below give the sources and the details behind each line.
+
+---
+
 ## The sequence, end to end
 
 ```

@@ -1,5 +1,13 @@
 # Changelog
 
+## v7.3.2 – 2026-12-07
+- **iSCSI-Boot Hosts: a plain "what to do and what not to do" at the top
+  (#496).** First find out how the host boots (independent HBA, software iSCSI
+  with iBFT, dependent hardware iSCSI), then a do / don't table per situation
+  (new build, commissioning, moving an iBFT cluster, adding a host later,
+  dependent-only hardware) and the rules for every SAN-boot host. The detail
+  sections are unchanged and linked from each line.
+
 ## v7.3.1 – 2026-12-07
 - **iSCSI-Boot Hosts: KBs read and quoted (#495).** §6 now quotes KB 324895
   (dependent hardware iSCSI has no SAN boot), KB 415469 and KB 439878 (the
