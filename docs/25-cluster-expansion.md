@@ -229,6 +229,9 @@ build host to match  →  storage by hand  →  add in vCenter  →  NSX + image
    (manual)              (manual, per type)    (vSphere Client)   (verify)        (9.0: Sync Inventory)
 ```
 
+For **software iSCSI**, the whole route as one checklist is in
+[§5.6](#56-walk-through-adding-a-software-iscsi-host-start-to-finish).
+
 ### 5.1 Build the host to match the cluster
 
 Same checks as §1, plus what converge itself requires:
@@ -322,5 +325,75 @@ the host to the **datacenter level** in vCenter → remove NSX from it (*NSX →
 System → Fabric → Hosts → Standalone/Other Nodes*) → disconnect and remove
 from inventory → on 9.0, **Sync Inventory**. Then remove the host's
 initiator / NQN / IP from the array's access list.
+
+### 5.6 Walk-through: adding a software-iSCSI host, start to finish
+
+The most common case of §5: a converged or imported cluster whose principal
+datastore is VMFS on **software iSCSI**. This is §5.1–§5.4 as one checklist;
+the sources are in those sections. (A host that **boots** from iSCSI is a
+different problem: [`44-iscsi-boot-hosts.md`](44-iscsi-boot-hosts.md).)
+
+**What you don't do:** commission the host in VCF Operations, or use *Add
+Unassigned Hosts* / the SDDC Manager Add Host wizard. Neither has an iSCSI
+storage type, and on an imported cluster they fail (§5).
+
+**Before you start, collect from an existing host of the cluster** (vSphere
+Client → host → Configure → Storage Adapters / Networking):
+
+- the iSCSI adapter's **targets** (dynamic / send targets and any static
+  targets) and the **CHAP** settings;
+- the **storage port groups** on the vDS and which uplink is **active** on
+  each (one VMkernel per pNIC, 1:1);
+- the VMkernel **MTU** and IP range for the storage network;
+- the cluster's **vLCM image** (ESX build, vendor add-on, drivers).
+
+**The steps:**
+
+1. **Build the host** (§5.1): same ESX build as the cluster image, same NIC
+   layout, NTP / DNS (A + PTR, lowercase FQDN) / syslog / root password like
+   the other hosts. Static IPs only. Don't commission it.
+2. **Warn the storage team:** they will need to add the new host's **IQN**
+   to the initiator group / LUN masking of the principal datastore's LUN(s).
+   The IQN exists once the software iSCSI adapter is enabled (step 5); hand
+   it over then, and wait for the masking before step 6.
+3. **Add the host to vCenter** (§5.3 step 1): cluster → Actions → **Add
+   Hosts**, and leave it in **maintenance mode**.
+4. **Join the vDS and create the storage VMkernels** (§5.3 step 2):
+   management and vMotion onto their port groups, and one **storage VMkernel
+   per storage port group**, static IP, same MTU as the others.
+5. **Enable the software iSCSI adapter** and **bind** the storage VMkernels
+   to it (port binding, §5.2). Each bound VMkernel's port group must have
+   exactly **one active uplink** and no standby uplinks, as on the existing
+   hosts.
+6. **Add the same targets and CHAP settings** as the other hosts, then
+   **rescan**.
+7. **Check the storage** before anything else:
+   - the principal datastore shows up with the **same name** and the same
+     backing LUN (naa id) as on the other hosts;
+   - every expected path is **active**;
+   - jumbo frames work end to end if the storage network uses them
+     (`vmkping -I <vmkX> -s 8972 -d <target-ip>`);
+   - the host sees **no other** shared datastore its cluster-mates also see
+     (§5.2, the type-priority warning).
+8. **NSX** (§5.3 step 3): with a transport node profile on the cluster, the
+   host is prepared on its own; check it reaches **Success** and has a TEP.
+9. **vLCM** (§5.3 step 4): check compliance with the cluster image, remediate
+   if needed.
+10. **Exit maintenance mode.**
+11. **Let VCF pick it up** (§5.4): on 9.0 run **Sync Inventory** in VCF
+    Operations; on 9.1 it's no longer required, but check the host shows up
+    under the domain, and run the sync if it doesn't.
+
+Handy `esxcli` checks on the new host (standard namespaces; output not
+checked on a 9.1 host for this page):
+
+| Check | Command |
+| ----- | ------- |
+| Software iSCSI enabled | `esxcli iscsi software get` |
+| The adapter's name and IQN | `esxcli iscsi adapter list` |
+| Bound VMkernels (port binding) | `esxcli iscsi networkportal list` |
+| Targets | `esxcli iscsi adapter discovery sendtarget list` |
+| Sessions up | `esxcli iscsi session list` |
+| Paths per device | `esxcli storage nmp device list` |
 
 > TechDocs + KB-sourced, not yet field-verified in this repo.

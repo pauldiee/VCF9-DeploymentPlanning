@@ -1,5 +1,13 @@
 # Changelog
 
+## v7.3.3 – 2026-12-07
+- **Cluster Expansion: a software-iSCSI host, start to finish (#497).** New
+  `docs/25` §5.6: one checklist for adding a host to a converged or imported
+  cluster on software iSCSI (what to collect from an existing host, what not
+  to do, eleven steps from building the host to VCF picking it up, and
+  `esxcli` checks). It pulls §5.1–§5.4 together; no new sources. Pointer from
+  the §5 sequence.
+
 ## v7.3.2 – 2026-12-07
 - **iSCSI-Boot Hosts: a plain "what to do and what not to do" at the top
   (#496).** First find out how the host boots (independent HBA, software iSCSI
