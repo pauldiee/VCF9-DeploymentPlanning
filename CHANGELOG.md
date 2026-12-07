@@ -1,5 +1,17 @@
 # Changelog
 
+## v7.3.0 – 2026-12-07
+- **New: `docs/44-iscsi-boot-hosts.md` (#495).** ESX hosts that boot from an
+  iSCSI LUN and VCF 9.1: the two boot methods vSphere 9.1 lists (independent
+  hardware iSCSI HBA, software iSCSI with iBFT), which route into VCF fits
+  each (bring-up, commissioning, converge/import) read against the 9.1 host
+  criteria, installing ESX on an iBFT LUN, moving the boot VMkernel adapter to
+  the vDS before a converge, `esxcli` checks and a controlled reboot, ESX 9
+  halting on boot-device loss (KB 380716) and coredump. Broadcom documents no
+  VCF procedure for these hosts; the page says so and lists the open points.
+  TechDocs-sourced, not yet lab-verified. Linked from `docs/40` and the
+  *Build & expand* navigation.
+
 ## v7.2.9 – 2026-12-04
 - **Post-Deploy Checklist: the script is explained on the page (#494).** The
   "Run the script first" box now gives the three steps (download, run against

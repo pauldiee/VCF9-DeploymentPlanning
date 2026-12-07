@@ -151,6 +151,14 @@ export const NAV: NavItem[] = [
     blurb: 'Commissioning ESX hosts into a VCF instance: network pool and host prep, the storage type per host, the vSphere Client wizard, the SDDC Manager API, VCFHostPreparation, decommission/recommission and common failures.',
   },
   {
+    slug: '44-iscsi-boot-hosts',
+    step: 'Build & expand',
+    band: 'Build & expand',
+    label: 'iSCSI-Boot Hosts',
+    icon: 'hard-drive',
+    blurb: 'ESX hosts that boot from an iSCSI LUN: the two boot methods ESX 9.1 supports, which route into VCF fits each (bring-up, commissioning, converge), host preparation, the reboot test, and ESX 9 halting on boot-device loss.',
+  },
+  {
     slug: '23-workload-domain-creation',
     step: 'Build & expand',
     band: 'Build & expand',

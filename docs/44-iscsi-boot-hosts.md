@@ -1,0 +1,251 @@
+# iSCSI-Boot Hosts — Build Guide
+
+Some hosts have no local boot disk: blades and diskless servers often boot ESX
+from a LUN on an iSCSI array. That still works on ESX 9.1, but it changes how
+such a host can enter VCF: through **bring-up** (the VCF Installer builds a new
+management domain), through **commissioning** (a host goes into a workload
+domain or a new cluster), or through **converge / import** (an existing vSphere
+environment is taken over as is).
+
+This page covers which iSCSI boot methods exist, which of those three routes
+each method fits, how to prepare the host, and what to check before you hand it
+over. It is about the **boot device**. iSCSI as the storage for a cluster's
+datastores is a separate question:
+[`40-host-commissioning.md` §1.3](40-host-commissioning.md#13-pick-the-storage-type-per-host)
+covers that (iSCSI as principal storage is converge/import only).
+
+> **Evidence level:** TechDocs 9.1 (*Booting from iSCSI SAN with ESX*,
+> *General Recommendations for Boot from iSCSI SAN*, *Install ESX on a Software
+> iSCSI Disk*, *Preparing ESX Hosts for VCF or vSphere Foundation*, *Commission
+> ESX Hosts*, *Supported and Not Supported Configurations to Converge to VCF*;
+> all last updated 2026-12-03), read verbatim on 2026-12-07. KB 380716 and
+> KB 314320 were read verbatim earlier (see §5).
+> **Broadcom has no page that describes VCF bring-up, commissioning or converge
+> for iSCSI-boot hosts.** The route table in §2 is this repo's reading of the
+> host criteria on those pages, not a stated Broadcom rule. Nothing on this
+> page is **lab- or field-verified** yet.
+
+---
+
+## The sequence, end to end
+
+```
+which boot method?  →  which route?           →  prepare the host  →  check before handover
+(§1)                   (bring-up / commission     (§3)                (§4: config + a reboot)
+                        / converge, §2)
+```
+
+1. [The iSCSI boot methods ESX 9.1 supports](#1-the-iscsi-boot-methods-esx-91-supports)
+2. [Which route into VCF fits which method](#2-which-route-into-vcf-fits-which-method)
+3. [Prepare the host](#3-prepare-the-host)
+4. [Check before you hand the host over](#4-check-before-you-hand-the-host-over)
+5. [Running on a SAN boot device: ESX 9 behaviour](#5-running-on-a-san-boot-device-esx-9-behaviour)
+6. [Open points](#6-open-points)
+
+---
+
+## 1. The iSCSI boot methods ESX 9.1 supports
+
+[Booting from iSCSI SAN with ESX](https://techdocs.broadcom.com/us/en/vmware-cis/vsphere/vsphere/9-1/vsphere-storage/using-esxi-with-iscsi-san/booting-from-iscsi-san-with-esxi.html)
+(vSphere 9.1) lists **two** methods:
+
+| Method | TechDocs 9.1 |
+| ------ | ------------ |
+| **Independent hardware iSCSI** | *"Configure the iSCSI HBA to boot from the SAN."* |
+| **Software iSCSI with iBFT** | *"Use the software iSCSI adapter and a network adapter that supports the iSCSI Boot Firmware Table (iBFT) format."* |
+
+What the difference means for VCF:
+
+- **Independent hardware iSCSI HBA.** The HBA logs in to the target in its own
+  firmware and ESX sees the boot LUN as a disk behind a storage adapter. The
+  boot path doesn't use an ESX network adapter (vmnic) or a VMkernel adapter,
+  so VCF's network changes don't touch it.
+- **Software iSCSI with iBFT.** The NIC's option ROM logs in at power-on and
+  passes the target details to ESX in the iBFT. ESX then keeps the session
+  running with the **software iSCSI adapter** over its own network stack: a
+  vmnic, a VMkernel adapter and a switch. That network path is what bring-up,
+  commissioning and converge all want to rearrange.
+- **Dependent hardware iSCSI** (a converged NIC with iSCSI offload, bound to a
+  VMkernel adapter) is **not** in that list. Don't plan a boot design on it;
+  check with the hardware vendor if the server only offers that.
+
+Two general rules from
+[General Recommendations for Boot from iSCSI SAN](https://techdocs.broadcom.com/us/en/vmware-cis/vsphere/vsphere/9-1/vsphere-storage/using-esxi-with-iscsi-san/booting-from-iscsi-san-with-esxi/general-boot-from-iscsi-san-recommendations.html)
+apply to both methods:
+
+- *"The boot LUN must be visible only to the host that uses the LUN. No other
+  host on the SAN is permitted to see that boot LUN."*
+- *"Use static IP addresses to reduce the chances of DHCP conflicts."* and
+  *"Use different LUNs for VMFS datastores and boot partitions."*
+
+---
+
+## 2. Which route into VCF fits which method
+
+The three routes check the host's networking differently. The relevant
+criteria, quoted from TechDocs 9.1:
+
+| Route | What the host must look like |
+| ----- | ---------------------------- |
+| **Commissioning** ([Commission ESX Hosts](https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/building-your-private-cloud-infrastructure/host-management/commission-hosts.html)) | *"For hosts with multiple physical NICs, only one can be connected to a standard switch, and the NIC must support all management traffic."* *"Management IP address is configured on a VMkernel interface connected to the Management Network on the standard switch."* |
+| **Bring-up** (VCF Installer) | The hosts are prepared per [Preparing ESX Hosts for VCF or vSphere Foundation](https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/deployment/deploying-a-new-vmware-cloud-foundation-or-vmware-vsphere-foundation-private-cloud-/preparing-your-environment/preparing-esx-hosts-for-vmware-cloud-foundation-or-vmware-vsphere-foundation.html), the same preparation the commissioning page points to: one management NIC on the standard switch, the other NICs free for the Installer's distributed switches (see [`29-single-pnic-build.md` §3](29-single-pnic-build.md#3-prepare-the-hosts-and-the-fabric)). The page also says *"VMware Cloud Foundation does not support stateless ESX hosts."*; an iSCSI-booted host is stateful (it is installed on its boot LUN), so that line doesn't rule it out |
+| **Converge / import** ([Supported and Not Supported Configurations to Converge to VCF](https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/deployment/converging-your-existing-vsphere-infrastructure-to-a-vcf-or-vvf-platform-/supported-and-not-supported-configurations.html)) | Supported: *"ESX hosts with a combination of standard switches and VDS when the VMkernel interfaces are on the VDS"*, *"Statically assigned VMkernel IP addresses"*, and *"Management VMkernel ports must reside on a vSphere Distributed Switch."* Not supported: *"Dynamically allocated VMkernel IP addresses"* |
+
+Read against those criteria:
+
+| Boot method | Bring-up | Commissioning | Converge / import |
+| ----------- | -------- | ------------- | ----------------- |
+| **Independent hardware iSCSI HBA** | **Fits.** No vmnic, VMkernel adapter or switch for the boot path, so the host can look exactly like a local-boot host. | **Fits**, same reason. | **Fits.** |
+| **Software iSCSI with iBFT** | **Doesn't fit the documented criteria.** The boot path needs its own VMkernel adapter on a switch with the iBFT NIC as uplink, next to the management NIC. That is a second NIC on a standard switch (or a second standard switch), where the criteria allow one. Broadcom documents no exception and no workaround. | **Doesn't fit**, for the same reason: *"only one can be connected to a standard switch"*. | **The only route the documented criteria leave open**, and only if the iSCSI boot VMkernel adapter runs on the vDS with a static IP. A standard switch may stay, but only without VMkernel interfaces on it. Whether an iBFT boot VMkernel adapter on a vDS survives a reboot on ESX 9.1 is **not documented and not tested here** (§6). |
+
+What that means in practice:
+
+- **New hardware, or a choice still open:** use an **independent hardware iSCSI
+  HBA**, a local boot device, or FC boot. Software iSCSI with iBFT is the one
+  method that doesn't match any greenfield route.
+- **Existing vSphere cluster on iBFT boot that moves to VCF:** plan it as a
+  **converge** (management domain) or **import** (workload domain), move the
+  iSCSI boot VMkernel adapter to the vDS first, and prove it with a reboot of
+  every host before the converge (§4). The converge entry rules (vDS, vLCM
+  images, fully automated DRS, no ELM, all clusters taken) are in the
+  [converge page above](https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/deployment/converging-your-existing-vsphere-infrastructure-to-a-vcf-or-vvf-platform-/supported-and-not-supported-configurations.html).
+- **Expanding a converged or imported cluster later:** commissioning isn't the
+  route for these hosts either. The converge page: *"Some functionalities are
+  not available for converged clusters: Adding hosts to converged clusters
+  without the use of the vSphere Client."* Build the new host to match and add
+  it in the vSphere Client.
+
+---
+
+## 3. Prepare the host
+
+### 3.1 Both methods
+
+1. **Array side:** one boot LUN per host, presented only to that host's
+   initiator (IQN); separate LUNs for VMFS datastores.
+2. **Static addresses** for the initiator in the HBA or NIC firmware.
+3. **Firmware and drivers** of the HBA or NIC on the
+   [Broadcom Compatibility Guide](https://compatibilityguide.broadcom.com/) for
+   the ESX build of the target VCF release, as for any host
+   ([`40-host-commissioning.md` §1.2](40-host-commissioning.md#12-prepare-each-host)).
+4. **Multipathing:** two paths to the boot LUN (two HBA ports or two iBFT
+   NICs, two array controllers). This matters more on ESX 9 than before: see §5.
+5. **Coredump** goes to the network, not to the boot LUN (§5).
+6. Then the usual host preparation: DNS, hostname = FQDN, NTP, regenerated
+   certificate ([`40-host-commissioning.md` §1.2](40-host-commissioning.md#12-prepare-each-host)).
+
+### 3.2 Software iSCSI with iBFT: installing ESX
+
+From [Install ESX on a Software iSCSI Disk](https://techdocs.broadcom.com/us/en/vmware-cis/vsphere/vsphere/9-1/esx-installation-and-setup/installing-esxi/installing-esxi-interactively/install-esxi-on-a-software-iscsi-disk.html)
+(vSphere 9.1):
+
+1. *"Verify that the target IQN is configured in the iBFT BIOS target parameter
+   setting."*
+2. *"Deactivate the iBFT adapter option to boot to the iSCSI target. This action
+   is necessary to make sure that the ESX installer boots, rather than the iSCSI
+   target."*
+3. Boot the installer; on *Select a Disk*, *"select the iSCSI target you
+   specified in the iBFT BIOS target parameter setting."* If it isn't listed:
+   *"make sure that the TCP/IP and initiator iSCSI IQN settings are correct.
+   Check the network Access Control List (ACL) and confirm that the adapter has
+   adequate permissions to access the target."*
+4. After the installation, *"reenable the option to boot to the iSCSI target,
+   so the system will boot from the LUN you installed ESX on."*
+
+### 3.3 Software iSCSI with iBFT: the network before a converge
+
+Write down, per host, which vmnic(s) carry the iBFT entry and which VMkernel
+adapter the boot session uses. Then move that VMkernel adapter, with its
+vmnic(s), to the vDS:
+
+- a **dedicated distributed port group** for the iSCSI boot network, with the
+  iBFT vmnic(s) as the **only active uplinks** of that port group (explicit
+  failover order, no load balancing across other uplinks);
+- a **static IP** on the VMkernel adapter (the converge page rejects
+  *"Dynamically allocated VMkernel IP addresses"*);
+- no other traffic on those vmnics, and leave them out of any uplink set that
+  VCF later claims for NSX.
+
+After the move, **reboot one host** and check it comes back from its boot LUN
+before you do the next one (§4). A running host keeps its iSCSI session in
+memory, so a wrong network change only shows on the next boot.
+
+---
+
+## 4. Check before you hand the host over
+
+Run on each host (ESX Shell or SSH). The commands are standard `esxcli`
+namespaces; their output was **not checked on a 9.1 host for this page**.
+
+| Check | Command | Expect |
+| ----- | ------- | ------ |
+| Which adapter holds the boot LUN | `esxcli storage core adapter list` | The independent HBA, or the software iSCSI adapter (`iscsi_vmk`) for iBFT |
+| iBFT values the firmware passed | `esxcli iscsi ibftboot get` | Initiator IQN, target, the NIC's MAC and IP (iBFT only) |
+| Which VMkernel adapter carries the session | `esxcli iscsi networkportal list` | The iSCSI boot VMkernel adapter on the intended vmnic (iBFT only) |
+| Where that VMkernel adapter lives | `esxcli network ip interface list` | On the vDS port group from §3.3 (converge), static IP |
+| Paths to the boot LUN | `esxcli storage core path list -d <naa-of-boot-lun>` | Two or more paths, all `active` |
+| Coredump target | `esxcli system coredump network get` | Enabled, pointing at the Dump Collector |
+
+And the one check that actually proves it: **a controlled reboot** of every
+host after its last network change, with a console session (iDRAC / iLO /
+XClarity) open. Only a host that comes back from its boot LUN is ready for
+bring-up, commissioning or converge.
+
+---
+
+## 5. Running on a SAN boot device: ESX 9 behaviour
+
+**ESX 9 halts on loss of the boot device.**
+[KB 380716](https://knowledge.broadcom.com/external/article/380716) (Remote
+Boot Device Failure Monitoring in vSphere 9.0): on an all-paths-down or
+permanent-device-loss of the remote boot device that doesn't recover, *"the ESX
+host will be halted with a purple diagnostic screen"*, *"so as to avoid running
+it in an failed state and avoid corruption"*; the event message reads *"Host
+will be halted if the boot device fails to recover in 160 seconds."* The KB's
+resolution is to fix the storage path; the monitoring can be switched off with
+the kernel option `haltOnBootDeviceLoss=FALSE`. Plan path redundancy for the
+boot LUN as a requirement, not a nice-to-have.
+
+**Coredump can't go to the boot LUN with iBFT.** General Recommendations for
+Boot from iSCSI SAN (9.1): *"If you boot from SAN using iBFT, you cannot set up
+a diagnostic partition on a SAN LUN. To collect your host's diagnostic
+information, use the vSphere ESX Dump Collector on a remote server."* And
+KB 314320: *"Software iSCSI and Software FCoE are not supported for coredump
+locations."* For an independent hardware HBA, TechDocs allows the diagnostic
+partition on the boot LUN (*"With the independent hardware iSCSI only, you can
+place the diagnostic partition on the boot LUN."*), but a network Dump
+Collector is still the simpler design. Set it up with
+[`11-esx-coredump.md`](11-esx-coredump.md).
+
+---
+
+## 6. Open points
+
+These are not settled by any source read for this page. Check them before you
+rely on the route table in §2.
+
+- **iBFT boot VMkernel adapter on a vDS in ESX 9.1.** Not documented on the
+  9.1 pages read. Test it in a lab (§3.3 + a reboot) before a converge.
+- **Installer and commissioning validation messages.** Search results point to
+  KBs about validation failing on extra VMkernel adapters or an extra standard
+  switch (KB 415469, KB 439437, KB 439878). They could not be read on
+  2026-12-07 because Broadcom's knowledge base now needs a sign-in, so they are
+  **not quoted here**. Read them before you cite them.
+- **Dependent hardware iSCSI boot.** KB 324895's title says a dependent hardware
+  iSCSI adapter doesn't support boot from an iSCSI SAN; the article itself was
+  not readable on 2026-12-07. The vSphere 9.1 page in §1 agrees by leaving the
+  method out.
+
+---
+
+## References
+
+- [Booting from iSCSI SAN with ESX](https://techdocs.broadcom.com/us/en/vmware-cis/vsphere/vsphere/9-1/vsphere-storage/using-esxi-with-iscsi-san/booting-from-iscsi-san-with-esxi.html) — vSphere 9.1, the two supported methods
+- [General Recommendations for Boot from iSCSI SAN](https://techdocs.broadcom.com/us/en/vmware-cis/vsphere/vsphere/9-1/vsphere-storage/using-esxi-with-iscsi-san/booting-from-iscsi-san-with-esxi/general-boot-from-iscsi-san-recommendations.html) — vSphere 9.1, LUN visibility, static IPs, diagnostic partition
+- [Install ESX on a Software iSCSI Disk](https://techdocs.broadcom.com/us/en/vmware-cis/vsphere/vsphere/9-1/esx-installation-and-setup/installing-esxi/installing-esxi-interactively/install-esxi-on-a-software-iscsi-disk.html) — vSphere 9.1, the iBFT install steps
+- [Preparing ESX Hosts for VCF or vSphere Foundation](https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/deployment/deploying-a-new-vmware-cloud-foundation-or-vmware-vsphere-foundation-private-cloud-/preparing-your-environment/preparing-esx-hosts-for-vmware-cloud-foundation-or-vmware-vsphere-foundation.html) — VCF 9.1
+- [Commission ESX Hosts](https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/building-your-private-cloud-infrastructure/host-management/commission-hosts.html) — VCF 9.1, host NIC criteria
+- [Supported and Not Supported Configurations to Converge to VCF](https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/deployment/converging-your-existing-vsphere-infrastructure-to-a-vcf-or-vvf-platform-/supported-and-not-supported-configurations.html) — VCF 9.1, network rules for converge
+- [KB 380716 — Remote Boot Device Failure Monitoring in vSphere 9.0](https://knowledge.broadcom.com/external/article/380716)
+- [KB 314320 — Configuring ESXi coredump to file instead of partition](https://knowledge.broadcom.com/external/article/314320/configuring-esxi-coredump-to-file-instea.html)
+- Related pages: [`40-host-commissioning.md`](40-host-commissioning.md), [`11-esx-coredump.md`](11-esx-coredump.md), [`29-single-pnic-build.md`](29-single-pnic-build.md), [`35-bringup-json.md`](35-bringup-json.md)

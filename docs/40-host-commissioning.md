@@ -21,7 +21,8 @@ Hosts for the **management domain at bring-up** are not commissioned: the VCF
 Installer takes them straight from the deployment spec (see
 [`35-bringup-json.md`](35-bringup-json.md)). Hosts for clusters on **NFS 4.1,
 iSCSI, FCoE or NVMe over Fabrics** can't be commissioned at all; see
-[§1.3](#13-pick-the-storage-type-per-host).
+[§1.3](#13-pick-the-storage-type-per-host). Hosts that **boot** from an iSCSI
+LUN have their own page: [`44-iscsi-boot-hosts.md`](44-iscsi-boot-hosts.md).
 
 > **Evidence level:** TechDocs 9.1 (*Commission ESX Hosts*, *Decommission ESX
 > Hosts*, *Network Pool Management*, all last updated 2026-11-09), the SDDC
