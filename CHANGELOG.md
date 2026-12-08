@@ -13,6 +13,8 @@
   `docs/25` §5.6). New open point in §6: which vDS uplinks the converge hands
   to NSX is not documented. No new sources; the converge rules come from the
   pages already cited in the VCF Upgrade Guide's *Converge and Import* page.
+- `CLAUDE.md` *Git remotes*: GitLab URL updated to the moved project
+  (`sddc/vcf/vcf9-deploymentplanning`) (#500).
 
 ## v7.3.4 – 2026-12-07
 - **HCX Migration: IP addresses per site worked out (#498).** `docs/38` §3.1

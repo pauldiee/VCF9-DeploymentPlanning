@@ -250,7 +250,7 @@ gh label create "requested-by: Full Name" --color "8250df" --description "Issue 
 | Remote   | URL                                                                            | Status                                        |
 | -------- | ------------------------------------------------------------------------------ | --------------------------------------------- |
 | `origin` | `https://github.com/pauldiee/VCF9-DeploymentPlanning`                          | Public, primary                               |
-| `gitlab` | `https://gitlab.msp.itq.eu/ugt_con_sddc_nl/vcf9-deploymentplanning.git`        | Internal ITQ mirror (configured 2026-05-15)   |
+| `gitlab` | `https://gitlab.msp.itq.eu/sddc/vcf/vcf9-deploymentplanning.git`               | Internal ITQ mirror (configured 2026-05-15; project moved to `sddc/vcf`) |
 
 `main` tracks `origin/main`. To push commits to both remotes use the `pushall` alias (configured locally on this repo):
 
