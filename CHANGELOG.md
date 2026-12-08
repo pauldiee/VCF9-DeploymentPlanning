@@ -1,5 +1,19 @@
 # Changelog
 
+## v7.3.5 – 2026-12-08
+- **iSCSI-boot hosts: the converge of an iBFT cluster, step by step (#499).**
+  New `docs/44` §3.4: seven steps in order for an existing vSphere cluster on
+  software iSCSI with iBFT that becomes a management domain (converge) or
+  workload domain (import): target release first (the earliest component
+  sets the VCF version, and limits later upgrades), the converge entry rules
+  (finished before the reboots), the boot VMkernel adapter onto the vDS,
+  one-by-one reboots as the gate, the NSX version decided up front
+  (auto-selection, KB 429205), the converge itself with the iBFT vmnics kept
+  out of NSX, and adding hosts afterwards in the vSphere Client (pointer to
+  `docs/25` §5.6). New open point in §6: which vDS uplinks the converge hands
+  to NSX is not documented. No new sources; the converge rules come from the
+  pages already cited in the VCF Upgrade Guide's *Converge and Import* page.
+
 ## v7.3.4 – 2026-12-07
 - **HCX Migration: IP addresses per site worked out (#498).** `docs/38` §3.1
   now covers, for the source and the destination separately: the HCX Manager

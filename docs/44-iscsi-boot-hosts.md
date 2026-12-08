@@ -20,7 +20,11 @@ covers that (iSCSI as principal storage is converge/import only).
 > ESX Hosts*, *Supported and Not Supported Configurations to Converge to VCF*;
 > all last updated 2026-12-03), read verbatim on 2026-12-07. KB 380716 and
 > KB 314320 were read verbatim earlier (see §5); KB 324895, 415469, 439437 and
-> 439878 on 2026-12-07 (see §6).
+> 439878 on 2026-12-07 (see §6). The converge steps in §3.4 add the converge
+> rules (*Converging Your Existing vSphere Infrastructure*, *Supported and Not
+> Supported Configurations to Converge to VCF*), KB 429205 and William Lam's
+> converge/import post, as recorded in the VCF Upgrade Guide's *Converge and
+> Import* page; §3.4 puts them in order for iBFT and adds no new source.
 > **Broadcom has no page that describes VCF bring-up, commissioning or converge
 > for iSCSI-boot hosts.** The route table in §2 is this repo's reading of the
 > host criteria on those pages, not a stated Broadcom rule. Nothing on this
@@ -46,7 +50,7 @@ are three answers, and everything else depends on which one you get:
 | --------- | -- | ----- |
 | **New build** (bring-up of a new management domain) | Boot from an independent hardware iSCSI HBA, a local boot device, or FC. | Don't build on software iSCSI with iBFT. The Installer only allows one NIC on one standard switch, and the iBFT boot path needs a second one (§2, KB 415469 / 439878). |
 | **Adding hosts to an existing VCF domain** (commissioning) | Same as a new build: HBA, local or FC boot. | Don't commission an iBFT host. Don't remove or move its iBFT NIC or VMkernel adapter just to pass validation: Broadcom documents no supported way, and a mistake only shows on the next reboot (§3.3). |
-| **An existing vSphere cluster on iBFT boot moves to VCF** | Use **converge** (management domain) or **import** (workload domain). First move the boot VMkernel adapter to its own distributed port group with a static IP, the iBFT NICs as its only active uplinks (§3.3). Reboot **one host at a time** and check it comes back (§4). Try it in a lab first: this layout is not tested here (§6). | Don't start the converge before every host has survived a reboot with the new layout. Don't use DHCP on the boot VMkernel adapter. Don't let other traffic or NSX use the iBFT NICs. |
+| **An existing vSphere cluster on iBFT boot moves to VCF** | Use **converge** (management domain) or **import** (workload domain), in the order of §3.4. First move the boot VMkernel adapter to its own distributed port group with a static IP, the iBFT NICs as its only active uplinks (§3.3). Reboot **one host at a time** and check it comes back (§4). Try it in a lab first: this layout is not tested here (§6). | Don't start the converge before every host has survived a reboot with the new layout. Don't use DHCP on the boot VMkernel adapter. Don't let other traffic or NSX use the iBFT NICs. |
 | **Adding a host to such a converged or imported cluster later** | Build the host with the same layout and add it in the vSphere Client (§2). | Don't use the commissioning workflow for it. |
 | **The server only offers dependent hardware iSCSI** | Boot locally or choose another method; ask the hardware vendor. | Don't design the boot on it. |
 
@@ -208,6 +212,63 @@ After the move, **reboot one host** and check it comes back from its boot LUN
 before you do the next one (§4). A running host keeps its iSCSI session in
 memory, so a wrong network change only shows on the next boot.
 
+### 3.4 Software iSCSI with iBFT: the converge, step by step
+
+The order for an existing vSphere cluster on iBFT boot that becomes a VCF
+management domain (converge) or workload domain (import). Steps 1, 2 and 5
+apply to every converge; steps 3, 4 and 6 are where iBFT boot changes things.
+The general converge and import background (versions per target build, the
+import wizard) is in the
+[VCF Upgrade Guide, *Converge and Import*](https://docs.hollebollevsan.nl/docs/22-converge-and-import-existing-infrastructure/).
+
+1. **Bring vCenter and ESX to the target release first.** The VCF Installer
+   doesn't upgrade them for you, and the oldest component sets the version
+   you end up with: *"the component with the earliest version defines the
+   effective VCF version for the entire instance."*
+   ([Converging Your Existing vSphere Infrastructure](https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/deployment/converging-your-existing-vsphere-infrastructure-to-a-vcf-or-vvf-platform-.html)).
+   And afterwards: *"After the convergence, you can only upgrade your VCF
+   environment to a version that is released after the release date of the
+   earliest version of the existing VCF components, that you selected for
+   convergence."*
+   ([Supported and Not Supported Configurations to Converge to VCF](https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/deployment/converging-your-existing-vsphere-infrastructure-to-a-vcf-or-vvf-platform-/supported-and-not-supported-configurations.html)).
+   Use the ESX build of the target VCF release, with the iBFT NIC's firmware
+   and driver on the Broadcom Compatibility Guide for that build (§3.1).
+2. **Meet the converge entry rules** from the same page: vDS (no Cisco
+   virtual switches), vLCM images rather than baselines, fully automated
+   DRS, no vCenter HA, no dynamically allocated VMkernel IPs, no Enhanced
+   Linked Mode, and every cluster in the vCenter is taken (no subset).
+   Moving to a vDS and to vLCM images can both touch the hosts' networking
+   and boot images, so finish them **before** step 3 and its reboots.
+3. **Move the iSCSI boot VMkernel adapter to the vDS** as in §3.3: its own
+   distributed port group, the iBFT vmnic(s) as the only active uplinks,
+   static IP, no other traffic on those vmnics.
+4. **Reboot every host, one at a time**, and run the §4 checks after each.
+   This is the gate: the converge does not start until every host has come
+   back from its boot LUN with the final layout. Whether an iBFT boot
+   VMkernel adapter on a vDS survives a reboot on ESX 9.1 is not documented
+   (§6), so prove it on one host (or in a lab) before you change the rest.
+5. **Decide the NSX version before the converge.** Without an existing NSX
+   registration, VCF deploys *"the latest NSX version that is compatible with
+   the source vCenter Server version"*
+   ([William Lam, VCF 9.1 converge and import without NSX](https://williamlam.com/2026/08/vcf-9-1-understanding-vcf-converge-import-scenarios-for-vcenter-server-without-nsx.html)),
+   which can be too old for the next VCF upgrade. Deploy NSX yourself first
+   and register the vCenter, or set the version per
+   [KB 429205](https://knowledge.broadcom.com/external/article/429205).
+6. **Run the converge** (VCF Installer for a management domain; VCF
+   Operations *Import a vCenter* for a workload domain). Keep the iBFT
+   vmnics out of the uplinks that NSX uses for the host's overlay traffic.
+   Which vDS uplinks the converge workflow hands to NSX is **not documented**
+   on the pages read for this page (§6): check the converge's NSX step and
+   the uplink profile before you confirm, and after the converge run the §4
+   checks once more and reboot one host again.
+7. **After the converge:** don't commission new hosts into this cluster.
+   Build them with the same boot layout and add them in the vSphere Client
+   (§2; *"Adding hosts to converged clusters without the use of the vSphere
+   Client"* is listed as not available). For a cluster that also uses
+   software iSCSI for its datastores,
+   [`25-cluster-expansion.md` §5.6](25-cluster-expansion.md#56-walk-through-adding-a-software-iscsi-host-start-to-finish)
+   is the step-by-step for that.
+
 ---
 
 ## 4. Check before you hand the host over
@@ -264,6 +325,9 @@ rely on the route table in §2.
 
 - **iBFT boot VMkernel adapter on a vDS in ESX 9.1.** Not documented on the
   9.1 pages read. Test it in a lab (§3.3 + a reboot) before a converge.
+- **Which uplinks NSX takes during the converge.** None of the converge pages
+  read says which vDS uplinks the workflow assigns to NSX, so whether it can
+  pick the iBFT vmnics is open. Check it in the converge wizard (§3.4 step 6).
 - **What the validation says about an iBFT host.** Three KBs (read verbatim on
   2026-12-07, signed in) show how the Installer and commissioning react to
   extra standard-switch configuration. None of them mentions iSCSI boot, so
@@ -307,7 +371,11 @@ rely on the route table in §2.
 - [Install ESX on a Software iSCSI Disk](https://techdocs.broadcom.com/us/en/vmware-cis/vsphere/vsphere/9-1/esx-installation-and-setup/installing-esxi/installing-esxi-interactively/install-esxi-on-a-software-iscsi-disk.html) — vSphere 9.1, the iBFT install steps
 - [Preparing ESX Hosts for VCF or vSphere Foundation](https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/deployment/deploying-a-new-vmware-cloud-foundation-or-vmware-vsphere-foundation-private-cloud-/preparing-your-environment/preparing-esx-hosts-for-vmware-cloud-foundation-or-vmware-vsphere-foundation.html) — VCF 9.1
 - [Commission ESX Hosts](https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/building-your-private-cloud-infrastructure/host-management/commission-hosts.html) — VCF 9.1, host NIC criteria
-- [Supported and Not Supported Configurations to Converge to VCF](https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/deployment/converging-your-existing-vsphere-infrastructure-to-a-vcf-or-vvf-platform-/supported-and-not-supported-configurations.html) — VCF 9.1, network rules for converge
+- [Supported and Not Supported Configurations to Converge to VCF](https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/deployment/converging-your-existing-vsphere-infrastructure-to-a-vcf-or-vvf-platform-/supported-and-not-supported-configurations.html) — VCF 9.1, network rules and entry rules for converge, upgrade rule after converge
+- [Converging Your Existing vSphere Infrastructure to a VCF or VVF Platform](https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/deployment/converging-your-existing-vsphere-infrastructure-to-a-vcf-or-vvf-platform-.html) — VCF 9.1, earliest component sets the version
+- [KB 429205 — Overriding version of NSX Manager while converging or importing an existing vCenter instance with new NSX Manager deployment](https://knowledge.broadcom.com/external/article/429205)
+- [William Lam — VCF 9.1: Understanding VCF Converge & Import Scenarios for vCenter Server Without NSX](https://williamlam.com/2026/08/vcf-9-1-understanding-vcf-converge-import-scenarios-for-vcenter-server-without-nsx.html)
+- [VCF Upgrade Guide — Converge and Import](https://docs.hollebollevsan.nl/docs/22-converge-and-import-existing-infrastructure/) — versions per target build, the import wizard, the NSX trap
 - [KB 380716 — Remote Boot Device Failure Monitoring in vSphere 9.0](https://knowledge.broadcom.com/external/article/380716)
 - [KB 314320 — Configuring ESXi coredump to file instead of partition](https://knowledge.broadcom.com/external/article/314320/configuring-esxi-coredump-to-file-instea.html)
 - [KB 324895 — Dependent hardware iSCSI adapter does not support boot from an iSCSI SAN](https://knowledge.broadcom.com/external/article/324895/dependent-hardware-iscsi-adapter-does-no.html)
