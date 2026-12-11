@@ -111,7 +111,7 @@
 
 .NOTES
     Script   : Test-VCFPostDeploy.ps1
-    Version  : 0.1.1
+    Version  : 0.1.2
     Author   : Paul van Dieen
     Blog     : https://www.hollebollevsan.nl
     Requires : PowerShell 7.4+, VCF.PowerCLI 9.0+ (VMware.VimAutomation.Core)
@@ -123,6 +123,10 @@
 #>
 
 <# CHANGELOG
+    v0.1.2  2026-12-11  Paul van Dieen
+        - Check 12b accepts options after the port in the syslog target
+          (ssl://<fqdn>:1514?formatter=RFC_5424&framing=octet_counting);
+          0.1.1 failed every host with such a target on a field run (#501)
     v0.1.1  2026-12-11  Paul van Dieen
         - Check 12b no longer WARNs on every host without -LogManagementFqdn
           ('Count' under StrictMode on an unrolled array) (#501)
@@ -175,7 +179,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$scriptVersion = '0.1.1'
+$scriptVersion = '0.1.2'
 $scriptAuthor  = 'Paul van Dieen'
 $scriptBlogUrl = 'https://www.hollebollevsan.nl'
 $scriptDir     = if ($PSScriptRoot) { $PSScriptRoot } else { (Get-Location).Path }
@@ -621,7 +625,8 @@ foreach ($vc in $vCenterServer) {
             $lh  = "$((Get-AdvancedSetting -Entity $h -Name 'Syslog.global.logHost').Value)".Trim()
             $chk = "$((Get-AdvancedSetting -Entity $h -Name 'Syslog.global.logCheckSSLCerts').Value)"
             $targets = @($lh -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
-            $ssl = @($targets | Where-Object { $_ -match '^ssl://[^:/]+:1514$' })
+            # Options after the port (?formatter=RFC_5424&framing=octet_counting) are allowed (#501).
+            $ssl = @($targets | Where-Object { $_ -match '^ssl://[^:/?]+:1514/?(\?.*)?$' })
             # @() around the whole if: an if/else assignment unrolls an array, and .Count on the
             # resulting scalar or $null throws under StrictMode (#501).
             $lm2 = @(if ($LogManagementFqdn) { $ssl | Where-Object { $_ -match [regex]::Escape($LogManagementFqdn) } } else { $ssl })

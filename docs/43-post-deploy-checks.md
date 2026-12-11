@@ -402,7 +402,8 @@ conclude it didn't apply ([`31` §5](31-log-management.md#5-vcenter-and-esx)).
 (appliance logs included), every NSX Manager, SDDC Manager, VCF Operations
 and the Identity Broker, and the 12b marker from **every** host: per host
 `ssl://<log-management-fqdn>:1514` (keeping any other targets the design
-needs) with `CheckSSL = true`.
+needs) with `CheckSSL = true`. Options after the port, such as
+`?formatter=RFC_5424&framing=octet_counting`, are fine.
 
 ### Capacity and availability
 

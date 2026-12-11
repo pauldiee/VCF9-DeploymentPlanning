@@ -1,5 +1,12 @@
 # Changelog
 
+## v7.3.8 – 2026-12-11
+- **`tools/Test-VCFPostDeploy.ps1` 0.1.2: check 12b accepts syslog
+  options after the port (#501).** A target such as
+  `ssl://<fqdn>:1514?formatter=RFC_5424&framing=octet_counting` failed
+  every host in a field run of 0.1.1. `docs/43` check 12 now says options
+  after the port are fine.
+
 ## v7.3.7 – 2026-12-11
 - **`tools/Test-VCFPostDeploy.ps1` 0.1.1: two false WARNs from a field run
   fixed (#501).** Check 12b warned on every host when run without
