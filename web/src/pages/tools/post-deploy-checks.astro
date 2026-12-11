@@ -69,6 +69,8 @@ const initial = selectedChecks(defaultScopes());
           <dd>Log Management's FQDN or VIP. Without it, check 12b accepts any <code>ssl://…:1514</code> target.</dd>
           <dt><code>-SendSyslogMark</code></dt>
           <dd>Check 12b: every host also logs a marker (<code>POSTDEPLOY_&lt;time&gt;</code>). Search for it in Log Management to prove the logs arrive. This is the only thing the script writes, and only to the hosts' logs.</dd>
+          <dt><code>-LocalCoredump</code></dt>
+          <dd>Check 11, when the design keeps core dumps on the hosts' local dump file: the Dump Collector is not checked, a host with an active local dump file passes, and a host without any dump target fails.</dd>
           <dt><code>-SkipCertificateValidation</code></dt>
           <dd>For a vCenter whose certificate this machine does not trust yet. Without it the script asks once.</dd>
           <dt><code>-CredentialDirectory</code></dt>

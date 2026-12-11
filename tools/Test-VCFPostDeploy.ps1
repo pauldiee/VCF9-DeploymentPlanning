@@ -69,6 +69,13 @@
     (esxcli system syslog mark), so you can search for it in Log Management.
     This is the only thing the script writes, and only into the hosts' logs.
 
+.PARAMETER LocalCoredump
+    Check 11: the design keeps core dumps on the hosts' local dump file
+    instead of sending them to the vCenter Dump Collector (a recorded
+    choice, docs/11 section 6). The Dump Collector is then not checked, a
+    host with an active local dump file is PASS, and a host with neither a
+    network target nor an active local dump file stays FAIL.
+
 .PARAMETER OutputDirectory
     Where the JSON and CSV go. Default: Reports next to the script.
 
@@ -95,12 +102,16 @@
     .\Test-VCFPostDeploy.ps1 -vCenterServer vc-mgmt-a.sfo.rainpole.io -LogManagementFqdn logs.sfo.rainpole.io -SendSyslogMark
 
 .EXAMPLE
+    # Core dumps stay on the hosts by design (no Dump Collector)
+    .\Test-VCFPostDeploy.ps1 -vCenterServer vc-mgmt-a.sfo.rainpole.io -LocalCoredump
+
+.EXAMPLE
     # Interactive: pick the vCenters from the saved credentials
     .\Test-VCFPostDeploy.ps1
 
 .NOTES
     Script   : Test-VCFPostDeploy.ps1
-    Version  : 0.1.0
+    Version  : 0.1.1
     Author   : Paul van Dieen
     Blog     : https://www.hollebollevsan.nl
     Requires : PowerShell 7.4+, VCF.PowerCLI 9.0+ (VMware.VimAutomation.Core)
@@ -112,6 +123,16 @@
 #>
 
 <# CHANGELOG
+    v0.1.1  2026-12-11  Paul van Dieen
+        - Check 12b no longer WARNs on every host without -LogManagementFqdn
+          ('Count' under StrictMode on an unrolled array) (#501)
+        - Check 10 reads the NTP servers (also from ntp.conf lines) and the
+          ntpd service from the host object instead of Get-VMHostNtpServer /
+          Get-VMHostService, which threw 'Index was outside the bounds of the
+          array' on a field host; a WARN names the step that failed (#501)
+        - New -LocalCoredump for a design that keeps core dumps on the hosts:
+          check 11 skips the Dump Collector and passes a host with an active
+          local dump file; without any dump target a host is FAIL (#501)
     v0.1.0  2026-12-04  Paul van Dieen
         - First version (#494): checks 1, 5, 7a, 10, 11, 12b, 13a and 15b of
           docs/43 against one or more vCenters, PASS / WARN / FAIL with the
@@ -133,6 +154,9 @@ param(
     [switch]$SendSyslogMark,
 
     [Parameter(Mandatory = $false)]
+    [switch]$LocalCoredump,
+
+    [Parameter(Mandatory = $false)]
     [string]$OutputDirectory = '',
 
     [Parameter(Mandatory = $false)]
@@ -151,7 +175,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$scriptVersion = '0.1.0'
+$scriptVersion = '0.1.1'
 $scriptAuthor  = 'Paul van Dieen'
 $scriptBlogUrl = 'https://www.hollebollevsan.nl'
 $scriptDir     = if ($PSScriptRoot) { $PSScriptRoot } else { (Get-Location).Path }
@@ -344,6 +368,7 @@ Write-Log "vCenter(s): $($vCenterServer -join ', ')"
 Write-Log "Log File:   $LogFile"
 if ($LogManagementFqdn) { Write-Log "Log Management: $LogManagementFqdn" }
 if ($NtpServer.Count)   { Write-Log "NTP (design):   $($NtpServer -join ', ')" }
+if ($LocalCoredump)     { Write-Log 'Core dumps:     local dump file by design (no Dump Collector)' }
 
 $certAction = if ($SkipCertificateValidation) { 'Ignore' } else { 'Fail' }
 $vcIndex = 0
@@ -495,9 +520,26 @@ foreach ($vc in $vCenterServer) {
     $want = if ($NtpServer.Count) { & $norm $NtpServer } else { '' }
     $hostSets = @{}
     foreach ($h in $hosts) {
+        $step = 'host configuration'
         try {
-            $set = & $norm (Get-VMHostNtpServer -VMHost $h)
-            $svc = @(Get-VMHostService -VMHost $h | Where-Object Key -eq 'ntpd')
+            # Read from the host object itself, not Get-VMHostNtpServer / Get-VMHostService:
+            # one of those threw "Index was outside the bounds of the array" on a field host (#501).
+            $cfg = $h.ExtensionData.Config
+            if (-not $cfg) {
+                Add-Result $vc '10' $h.Name 'WARN' "host configuration not readable (connection state $($h.ConnectionState))"
+                continue
+            }
+            $step = 'NTP configuration'
+            $ntp = if ($cfg.DateTimeInfo) { $cfg.DateTimeInfo.NtpConfig } else { $null }
+            $servers = @()
+            if ($ntp) {
+                $servers += @($ntp.Server)
+                # Servers set with options (esxcli system ntp set) are also in the ntp.conf lines.
+                $servers += @($ntp.ConfigFile | ForEach-Object { if ("$_" -match '^\s*server\s+(\S+)') { $Matches[1] } })
+            }
+            $set = & $norm $servers
+            $step = 'ntpd service'
+            $svc = @(if ($cfg.Service) { $cfg.Service.Service | Where-Object Key -eq 'ntpd' })
             $running = $svc.Count -and $svc[0].Running
             $policy  = if ($svc.Count) { "$($svc[0].Policy)" } else { 'n/a' }
             $hostSets[$h.Name] = $set
@@ -506,7 +548,7 @@ foreach ($vc in $vCenterServer) {
             elseif ($want -and $set -ne $want)   { Add-Result $vc '10' $h.Name 'WARN' "$set (design: $want)" }
             else                                 { Add-Result $vc '10' $h.Name 'PASS' $set }
         } catch {
-            Add-Result $vc '10' $h.Name 'WARN' "could not read NTP: $(Get-ShortError $_)"
+            Add-Result $vc '10' $h.Name 'WARN' "could not read NTP ($step): $(Get-ShortError $_)"
         }
     }
     if (-not $want) {
@@ -530,7 +572,9 @@ foreach ($vc in $vCenterServer) {
 
     # --- 11 Dump Collector + coredump ---------------------------------------------------
     Write-Log 'Check 11: Dump Collector and host coredump...'
-    if ($restOk) {
+    if ($LocalCoredump) {
+        Write-Log 'Dump Collector not checked: -LocalCoredump (local dump file by design).' -FileOnly
+    } elseif ($restOk) {
         try {
             $svcs = Invoke-RestMethod @rest -Uri "https://$vc/api/vcenter/services"
             $nd = @($svcs.PSObject.Properties | Where-Object { $_.Name -match '(?i)netdump' })
@@ -555,8 +599,13 @@ foreach ($vc in $vCenterServer) {
                 Add-Result $vc '11' $h.Name 'PASS' "network coredump to ${ip}:$($n.NetworkServerPort)"
             } else {
                 $file = @($esxcli.system.coredump.file.list.Invoke() | Where-Object { "$($_.Active)" -eq 'true' })
-                $local = if ($file.Count) { 'only the local dump file is active' } else { 'no network target and no active local dump file' }
-                Add-Result $vc '11' $h.Name 'WARN' $local
+                if ($file.Count -eq 0) {
+                    Add-Result $vc '11' $h.Name $(if ($LocalCoredump) { 'FAIL' } else { 'WARN' }) 'no network target and no active local dump file'
+                } elseif ($LocalCoredump) {
+                    Add-Result $vc '11' $h.Name 'PASS' "local dump file active (recorded choice)$(if ($file[0].PSObject.Properties['Path']) { ': ' + $file[0].Path })"
+                } else {
+                    Add-Result $vc '11' $h.Name 'WARN' 'only the local dump file is active'
+                }
             }
         } catch {
             Add-Result $vc '11' $h.Name 'WARN' "could not read the coredump setting: $(Get-ShortError $_)"
@@ -573,7 +622,9 @@ foreach ($vc in $vCenterServer) {
             $chk = "$((Get-AdvancedSetting -Entity $h -Name 'Syslog.global.logCheckSSLCerts').Value)"
             $targets = @($lh -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
             $ssl = @($targets | Where-Object { $_ -match '^ssl://[^:/]+:1514$' })
-            $lm2 = if ($LogManagementFqdn) { @($ssl | Where-Object { $_ -match [regex]::Escape($LogManagementFqdn) }) } else { $ssl }
+            # @() around the whole if: an if/else assignment unrolls an array, and .Count on the
+            # resulting scalar or $null throws under StrictMode (#501).
+            $lm2 = @(if ($LogManagementFqdn) { $ssl | Where-Object { $_ -match [regex]::Escape($LogManagementFqdn) } } else { $ssl })
             if ($targets.Count -eq 0)          { Add-Result $vc '12b' $h.Name 'FAIL' 'no syslog target' }
             elseif ($lm2.Count -eq 0)          { Add-Result $vc '12b' $h.Name 'FAIL' "target $lh$(if ($LogManagementFqdn) { " (expected ssl://${LogManagementFqdn}:1514)" } else { ' (not ssl://...:1514)' })" }
             elseif ($chk -notmatch '(?i)true') { Add-Result $vc '12b' $h.Name 'WARN' "target $lh, but logCheckSSLCerts=$chk" }

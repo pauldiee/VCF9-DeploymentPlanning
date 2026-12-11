@@ -332,7 +332,9 @@ Get-VMHost | ForEach-Object {
 
 **Pass:** the Dump Collector **Started** with startup type **Automatic**;
 `Enabled=true` and the collector's address on every host, or a deliberate
-choice for the local dump file ([`11` §6](11-esx-coredump.md)).
+choice for the local dump file ([`11` §6](11-esx-coredump.md)). For that
+choice, run the script with `-LocalCoredump`: it skips the Dump Collector
+and passes every host with an active local dump file.
 
 #### 12. Every source's logs arrive in Log Management — *Log Management*
 

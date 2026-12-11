@@ -1,5 +1,18 @@
 # Changelog
 
+## v7.3.7 – 2026-12-11
+- **`tools/Test-VCFPostDeploy.ps1` 0.1.1: two false WARNs from a field run
+  fixed (#501).** Check 12b warned on every host when run without
+  `-LogManagementFqdn` (`.Count` on an unrolled array under StrictMode).
+  Check 10 warned *Index was outside the bounds of the array* on a host:
+  it now reads the NTP servers (also from the `ntp.conf` lines) and the
+  ntpd service from the host object instead of `Get-VMHostNtpServer` /
+  `Get-VMHostService`, and a WARN names the step that failed.
+  New `-LocalCoredump` for a design that keeps core dumps on the hosts:
+  check 11 skips the Dump Collector, passes a host with an active local
+  dump file and fails a host without any dump target. Described in
+  `docs/43` check 11, the Post-Deploy Checklist tool and the README.
+
 ## v7.3.6 – 2026-12-11
 - **TEP firewall flows: two field notes in `docs/07` §C.1 (#447).** A
   firewall that opened 6081, 3784 and 4784 as TCP only: host → Edge ping
