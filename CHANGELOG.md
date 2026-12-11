@@ -1,5 +1,14 @@
 # Changelog
 
+## v7.3.6 – 2026-12-11
+- **TEP firewall flows: two field notes in `docs/07` §C.1 (#447).** A
+  firewall that opened 6081, 3784 and 4784 as TCP only: host → Edge ping
+  worked, BFD *Control Detection Time Expired*, tunnels partly down, fixed
+  by adding UDP (name the protocol per port, open both directions, source
+  port any). And an HCX network extension hides a blocked TEP path until
+  the unextend, with a link to the pre-cutover check in VCFUpgradeGuide
+  `docs/35`.
+
 ## v7.3.5 – 2026-12-08
 - **iSCSI-boot hosts: the converge of an iBFT cluster, step by step (#499).**
   New `docs/44` §3.4: seven steps in order for an existing vSphere cluster on

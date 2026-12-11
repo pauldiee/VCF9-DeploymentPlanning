@@ -105,6 +105,22 @@ general NSX guidance, not 9.1-specific).
 > - **Ping works, tunnels stay DOWN.** The KB's exact symptom: ICMP between
 >   TEPs succeeds, BFD never completes, so the host ↔ Edge tunnels show
 >   **DOWN**. A successful ping is not proof the firewall change is done.
+> - **UDP, in both directions, source port any.** Field 2026-12-11: the
+>   firewall between the host TEP and Edge TEP VLANs had 6081, 3784 and
+>   4784 opened as **TCP only**. Host → Edge TEP ping worked, the Edge
+>   could not reach the hosts, BFD reported *Control Detection Time
+>   Expired* and only part of the tunnels came up. A temporary any-any rule
+>   made everything work (so the path was fine); adding UDP to the rules
+>   fixed it. In the change request, name the protocol (UDP) per port,
+>   open it from the Edge TEP subnet as well as to it (the Edges start
+>   tunnels too), and give only the destination port: the source port
+>   varies (BFD uses 49152–65535, RFC 5881).
+> - **An HCX network extension hides a broken path.** While a network is
+>   extended, the migrated VMs route through the extension to the source
+>   gateway and never touch the target Edges, so the blocked TEP path only
+>   showed up at the unextend (field, 2026-12-10). Check the tunnels before
+>   the cutover (VCFUpgradeGuide
+>   [docs/35](https://docs.hollebollevsan.nl/docs/35-cutover-and-clean-up/#before-you-cut-over-a-network)).
 > - **The Ports & Protocols portal hides part of it.** Filtering the
 >   [portal](https://ports.broadcom.com/) on destination *Edge* (VCF 9.1, NSX)
 >   shows *Host Transport Node → NSX Edge nodes, UDP 3784* but **not** Geneve
