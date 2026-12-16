@@ -1,5 +1,24 @@
 # Changelog
 
+## v7.4.0 – 2026-12-16
+- **Sizer re-pinned to workbook v1.9.1.200 (VCF 9.1.1 / 9.1.2) (#503).**
+  `web/src/lib/mgmt-sizing.ts` follows the new formulas: services-runtime
+  workers are sized without the 1.2× RAM / 1.09× CPU headroom, against
+  the worker size minus 8 GB / 4 vCPU overhead, with the workbook's new
+  per-profile node rules; the larger worker size now follows the Log
+  Management size (Small 16 / 32, Medium and Large 24 / 48), not Real-time
+  Metrics; Software Depot, telemetry and Identity Broker figures updated;
+  the management SSP row no longer counts the installer node (row 16
+  does); the vSAN redundancy factor follows the policy for the workbook's
+  host count (ESA RAID-5 2+1 / 4+1 / RAID-6 4+2, OSA RAID-1 / RAID-5),
+  and the capacity breakdown names it. Golden set recaptured from the new
+  workbook with 10 extra vSAN-policy scenarios: 167/167 match
+  (`web/test/sizer-golden-v1.9.1.200.json`, `Get-SizerGolden.ps1` 1.0.1).
+  Broadcom's four reference fleets still match to the gigabyte.
+  VVF (the tool's own model) keeps at least the VCF worker count of the
+  same profile, since the new formula alone gives it one worker at
+  Simple / Small and HA-Medium. `docs/04-sizing.md` describes all of it.
+
 ## v7.3.9 – 2026-12-16
 - **Pinned Broadcom Planning and Preparation workbook v1.9.1.200 for VCF
   9.1.1 and 9.1.2 (#502)** as

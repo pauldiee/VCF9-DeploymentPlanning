@@ -17,8 +17,8 @@ This toolkit provides an interactive tool that does both:
 > estimate. For the final VCF Operations node size, use Broadcom's
 > [VCF Operations Sizing Estimator](https://vcfopssizer.broadcom.com/).
 
-It reproduces the workbook's sizing calculation — the **VCF 9.1.1** workbook,
-pinned revision `v1.9.1.102` — and adds a **cluster fit check**: enter the hosts
+It reproduces the workbook's sizing calculation — the **VCF 9.1.1 / 9.1.2** workbook,
+pinned revision `v1.9.1.200` — and adds a **cluster fit check**: enter the hosts
 you intend to build and it shows whether the fleet fits **at N-1** (surviving one
 host failure), the headroom on each dimension, and the binding constraint.
 Everything runs in the browser — no data leaves the page.
@@ -29,8 +29,9 @@ workbook has no VVF sheet, so that profile is built from Broadcom TechDocs (see
 **licence count**: cores and vSAN TiB, per KB 313548 (see
 [Licensing: counting cores](#licensing-counting-cores)).
 
-> **Two workbook revisions in `reference/`.** The sizer follows the 9.1.1
-> workbook (`vcf-9.1.1-planning-and-preparation-workbook.xlsx`, `v1.9.1.102`).
+> **Several workbook revisions in `reference/`.** The sizer follows the 9.1.1 /
+> 9.1.2 workbook (`vcf-9.1.1-9.1.2-planning-and-preparation-workbook.xlsx`,
+> `v1.9.1.200`, #503; it followed `v1.9.1.102` before).
 > The rest of the repo's cell mapping (intake, deployment plan,
 > [`workbook-cell-mapping.md`](workbook-cell-mapping.md)) still targets the 9.1
 > workbook (`v1.9.1.001`) until it is re-pinned separately.
@@ -143,24 +144,36 @@ the sheet's formulas row by row. Two parts are worth knowing:
 
 - **VCF services runtime workers** (workbook row 23) are sized from demand: the
   Day-0 services (fleet / SDDC lifecycle, Identity Broker, Software Depot, Salt,
-  telemetry) plus the Day-N services above, with **1.2× RAM** and **1.09× CPU**
-  headroom, divided by the per-worker size, plus the workbook's per-profile +1
-  node. On a **first instance with Log Management or Real-time Metrics**, the
-  workers also switch to a larger size (Simple / HA-Small 16 vCPU / 32 GB,
-  HA-Medium / Large 24 / 48). The sizer shows the resulting worker count.
+  telemetry) plus the Day-N services above, divided by the usable capacity of one
+  worker: its size minus a fixed overhead of **8 GB RAM and 4 vCPU**. The count
+  then follows the workbook's per-profile rules: with Log Management or Real-time
+  Metrics on a first instance, at least 4 workers (Simple) or 5 (High
+  Availability, except Large); on an additional instance with Real-time Metrics a
+  fixed 3 / 4 / 5 for Simple / HA-Small / HA-Medium. On a **first instance with Log Management**, the
+  workers switch to a larger size: 16 vCPU / 32 GB for Log Management Small,
+  24 / 48 for Medium and Large. Real-time Metrics alone no longer changes the
+  worker size. The sizer shows the resulting worker count. (Revision
+  `v1.9.1.102` used 1.2× RAM and 1.09× CPU headroom and a +1 node instead of
+  the overhead; `v1.9.1.200` changed that, together with smaller Software Depot
+  and telemetry figures and, on HA-Medium / Large, larger Identity Broker RAM.)
+- **vSAN storage policy** (the redundancy step of the capacity summary) is picked
+  from the workbook's own host count, the recommended count rather than the
+  minimum: ESA Adaptive RAID-5 2+1 (×1.5) up to 5 hosts, Adaptive RAID-5 4+1
+  (×1.25) at 6, RAID-6 4+2 (×1.5) from 7; OSA RAID-1 (×2) up to 4 hosts, RAID-5
+  3+1 (×1.33) from 5. The capacity breakdown names the policy it used.
 - **Minimum hosts** reproduce the workbook's cell exactly — including that its RAM
   term ignores RAM oversubscription for High Availability. The fit check itself
   applies oversubscription fully, and raises the minimum for vSAN capacity and
   stretched clusters (shown as "N (workbook M)" when it does).
 
 **Verified against the workbook itself.** `web/scripts/sizer-golden/` drives Excel
-over a copy of the workbook for **157 input scenarios** — every profile and
+over a copy of the workbook for **167 input scenarios** — every profile and
 instance model, each optional component and size, workload domains, protection
-blueprints, all storage types and the advanced overrides — and records every row
+blueprints, all storage types and vSAN policies, and the advanced overrides — and records every row
 Excel computes.
 `web/scripts/verify-sizer.mjs` runs the engine on the same inputs and compares row
 by row (nodes / vCPU / RAM / disk) plus the host count and every capacity step.
-**All 157 match exactly**, and the check runs on every site build (`prebuild`).
+**All 167 match exactly**, and the check runs on every site build (`prebuild`).
 
 Four of those scenarios reproduce Broadcom's own reference fleets from
 [VCF Fleet Sizing Models](https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/design/vmware-cloud-foundation-concepts/vcf-fleet-sizing-models-9-x.html)
@@ -253,7 +266,8 @@ sources (2026-10-01):
   16GiB)" — a typo: only workers make its total add up. The worker **sizes**
   match the workbook exactly; the **counts** are one lower than the sizer's
   baseline in every profile (sizer: Simple 2, HA-Small 3, HA-Medium 3, HA-Large
-  4), which is the workbook's per-profile **+1 node**. The blog is the newest
+  4), which is the workbook's count (`v1.9.1.102` added a per-profile **+1 node**;
+  `v1.9.1.200` computes it differently and lands on the same counts). The blog is the newest
   official source; the tool keeps the workbook formula so it stays verified
   against the workbook, which puts it one worker on the safe side. **Re-checked
   2026-10-29 (#410):** the TechDocs
@@ -309,7 +323,7 @@ VCF Automation, and **VCF Management Services are optional**. In VVF the
 management VMs usually run on the same cluster as your workloads, so the tool
 also shows the vCPU and RAM **left for workloads at N-1**.
 
-**Not workbook-verified.** The P&P workbook (9.1.1, `v1.9.1.102`) has no VVF
+**Not workbook-verified.** The P&P workbook (9.1.1 / 9.1.2, `v1.9.1.200`) has no VVF
 sizing sheet, so nothing in Broadcom's own tooling can be used to check this
 profile against. The component list is taken from TechDocs 9.1 (pages *Last
 Updated October 15, 2026*, read 2026-10-15). The appliance sizes come from the
@@ -332,18 +346,21 @@ but it has no Log Management, no software depot and no integrated lifecycle of
 VCF Operations. For VVF the management services are
 [*"VCF services runtime, Fleet lifecycle, SDDC lifecycle, Software depot, Telemetry"*](https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/deployment/upgrading-your-vsphere-foundation-to-9-1/install-vcf-management-services-to-vsphere-foundation-environment.html).
 That list has **no Identity Broker and no Salt**, which a VCF first instance
-does run. The worker count uses the VCF first-instance formula (1.2× RAM, 1.09×
-CPU, +1 node; see [How the numbers are derived](#how-the-numbers-are-derived)),
-fed with only those four services plus Log Management. At Simple / Small that
-gives **1 control node + 2 workers**, the same node count as VCF's Simple
-profile. This is the tool's own model, not a Broadcom figure.
+does run. The worker count uses the VCF first-instance formula (see
+[How the numbers are derived](#how-the-numbers-are-derived)), fed with only those
+four services plus Log Management, and never drops below what a VCF first
+instance of the same profile gets without Day-N services: **2 workers** at
+Simple / Small, 3 at HA-Small and HA-Medium, 4 at HA-Large. Without that floor
+the workbook's `v1.9.1.200` formula gives VVF a single worker at Simple / Small
+and HA-Medium, because VVF runs fewer services (#503). This is the tool's own
+model, not a Broadcom figure.
 
 > **Broadcom's own sources disagree on the Simple worker count** (all three
 > pages *Last Updated October 15, 2026*, read 2026-10-15):
 >
 > | Source | Simple model |
 > | ------ | ------------ |
-> | [VCF Fleet Sizing Models](https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/design/vmware-cloud-foundation-concepts/vcf-fleet-sizing-models-9-x.html) and the 9.1.1 workbook | 1 control node + **2** workers |
+> | [VCF Fleet Sizing Models](https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/design/vmware-cloud-foundation-concepts/vcf-fleet-sizing-models-9-x.html) and the 9.1.1 / 9.1.2 workbooks | 1 control node + **2** workers |
 > | [VCF Management Services Models](https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/design/vmware-cloud-foundation-concepts/vcf-management-services-models.html), [Simple VCF Management Services Model](https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/design/design-library/vcf-management-services-availabilty-detailed-design/vcf-management-services-simple-deployment-model.html) | 1 control node + **3** workers |
 > | [VCF blog, 2026-10-13](https://blogs.vmware.com/cloud-foundation/2026/10/13/customer-favorite-capabilities-accelerating-your-path-to-vcf-9-1-1/) (newest; read 2026-10-16) | 9.1.0: 1 + 3; **9.1.1: 1 control node + 1 worker** |
 >
@@ -356,7 +373,7 @@ profile. This is the tool's own model, not a Broadcom figure.
 > explains the gap: VCF 9.1.1 removed one worker from new Simple deployments,
 > so 3 is the 9.1.0 layout and the design pages haven't caught up. The blog
 > confirms 3 for 9.1.0 but gives **1** for 9.1.1 — one below the Fleet Sizing
-> Models and the workbook, the same +1 gap as every other profile (see
+> Models and the workbook, the same one-worker gap as every other profile (see
 > [Validation](#validation-against-broadcom-techdocs)). The VVF wizard needs
 > Installer 9.1.1 anyway, so the tool uses 2: the workbook's count, one worker
 > on the safe side of the blog. One caveat:
@@ -433,8 +450,8 @@ cores** licenses as **2 × 16 = 32 cores**, not 16.
 
 ## Source
 
-Figures come from `reference/vcf-9.1.1-planning-and-preparation-workbook.xlsx`
-(`v1.9.1.102`), sheet *Management Domain Sizing* and its *Static Reference
+Figures come from `reference/vcf-9.1.1-9.1.2-planning-and-preparation-workbook.xlsx`
+(`v1.9.1.200`), sheet *Management Domain Sizing* and its *Static Reference
 Tables*. When Broadcom ships a new revision: regenerate the tables in
 `web/src/lib/mgmt-sizing.ts`, re-run `web/scripts/sizer-golden/` against the new
 workbook, and make `npm run verify:sizer` pass before bumping

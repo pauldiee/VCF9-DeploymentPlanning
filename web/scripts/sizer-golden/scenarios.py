@@ -1,5 +1,5 @@
 # Generates golden-test scenarios for the sizing engine (see Get-SizerGolden.ps1).
-# Written against workbook v1.9.1.102 (VCF 9.1.1).
+# Written against workbook v1.9.1.102 (VCF 9.1.1); section 12 added for v1.9.1.200 (VCF 9.1.2).
 # Each scenario is a dict of workbook cell -> value on 'Management Domain Sizing'.
 # Cells not listed keep the workbook's saved defaults (baseline below), which
 # Get-SizerGolden.ps1 resets before every scenario.
@@ -114,6 +114,14 @@ add('adv simple profile single nsx', R24='Selected', E21='Simple', E22='Small', 
 add('adv full HA large', R24='Selected', E21='High Availability', E22='Large', R25='Large', R26='XLarge', R27='Mandatory - HA Cluster',
     R28='Large', R29='HA Cluster', R30='Large', R31='Standard', R32='Large', E25='Large', E26=6, E27='Include', W40='Include', R13='vSAN-OSA')
 add('adv single nsx nfs (host floor)', R24='Selected', R27='Mandatory - Single Node', R13='NFS', R29='Single Node', R30='Medium')
+
+# 12. vSAN policy by host count (v1.9.1.200 O18 / R18): small hosts push the
+#     workbook host count to 5, 6, 7+ so every policy branch is captured.
+for st in ('vSAN-ESA', 'vSAN-OSA'):
+    for cores, ram in ((32, 256), (24, 192), (16, 128), (12, 96), (8, 64)):
+        add(f'policy {st} {cores}c/{ram}G kitchen sink', R13=st, E13=cores, E14=ram, E21='High Availability', E22='Medium',
+            E25='Medium', E26=3, E27='Include', E31='Include', E33='Include', E34='Include', E36='Include',
+            L40='NSX Edge Large', S40='Large', W40='Include', C44='Included', H44='Dedicated - HA Cluster', I44='Large')
 
 here = os.path.dirname(os.path.abspath(__file__))
 json.dump({'base': BASE, 'scenarios': S}, open(os.path.join(here, 'scenarios.json'), 'w'), indent=0)

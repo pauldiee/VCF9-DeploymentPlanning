@@ -140,8 +140,8 @@ language toggle in the header. English remains the canonical text.
 | Path                                | Purpose                                                |
 | ----------------------------------- | ------------------------------------------------------ |
 | `reference/vcf-9.1-planning-and-preparation-workbook.xlsx` | Pinned copy of the Broadcom workbook (v1.9.1.001) — the revision this repo's cell mapping targets |
-| `reference/vcf-9.1.1-planning-and-preparation-workbook.xlsx` | Broadcom workbook for VCF 9.1.1 (v1.9.1.102) — the revision the sizing tool reproduces |
-| `reference/vcf-9.1.1-9.1.2-planning-and-preparation-workbook.xlsx` | Broadcom workbook for VCF 9.1.1 and 9.1.2 (v1.9.1.200, adds the VCF Fleet Disaster Recovery sheet and HCX inputs) — pinned, not yet the mapping or sizer target (#503, #504) |
+| `reference/vcf-9.1.1-planning-and-preparation-workbook.xlsx` | Broadcom workbook for VCF 9.1.1 (v1.9.1.102) — the sizing tool's target until v7.4.0 |
+| `reference/vcf-9.1.1-9.1.2-planning-and-preparation-workbook.xlsx` | Broadcom workbook for VCF 9.1.1 and 9.1.2 (v1.9.1.200, adds the VCF Fleet Disaster Recovery sheet and HCX inputs) — the revision the sizing tool reproduces (#503); not yet the cell-mapping target (#504) |
 | `web/public/templates/`             | Blank fillable **CSV planning templates** (IP/DNS, VLAN, NTP/AD/CA, BGP, firewall request, vSphere Supervisor prep 9.0/9.1) — downloadable from the site; feed the workbook / Coscia planner |
 | `samples/`                          | Worked examples (Rainpole-style) — e.g. a filled Step 1 network/DNS plan |
 | `research/`                          | Scratch research notes (not published on the site) — e.g. IPv6 support on the VPC model + VCF Automation |
@@ -166,9 +166,9 @@ language toggle in the header. English remains the canonical text.
 | ----------------------------------- | ------------------------------------------------------ |
 | `web/`                              | ITQ-branded Astro site (GitHub + GitLab Pages) rendering the `docs/` in place |
 | `web/scripts/scrape-versions.mjs`   | Node scraper behind the Version Overview — walks the Broadcom TechDocs patch tree per maintenance version (with a Bill-of-Materials fallback for lines with no patch tree yet; 9.0.2 has its own component manifest; a `frozen` line such as 9.1.0 or 9.1.1 is carried over without scraping; a new line such as 9.1.2 points at its future patch tree and runs at its BOM builds until that tree exists) + the add-on release-notes trees, emits `web/src/data/vcf-versions.json`; run daily by `.github/workflows/scrape-versions.yml` |
-| `web/src/lib/mgmt-sizing.ts`        | Sizing engine — appliance tables + formulas from the 9.1.1 workbook (v1.9.1.102) |
+| `web/src/lib/mgmt-sizing.ts`        | Sizing engine — appliance tables + formulas from the 9.1.1 / 9.1.2 workbook (v1.9.1.200) |
 | `web/src/lib/ops-logs-sizing.ts`    | Ops & Logs sizing engine — matched to Broadcom's VCF Operations Sizing Estimator, plus Configuration Maximums 9.1 / KB 397782 / Log Management design limits; checked by `web/scripts/verify-ops-logs-sizer.mjs` on every build against the estimator's reference results |
-| `web/scripts/verify-sizer.mjs`, `web/test/sizer-golden-*.json` | Checks the sizing engine against the workbook's own Excel-computed results (157 scenarios; runs on every build) |
+| `web/scripts/verify-sizer.mjs`, `web/test/sizer-golden-*.json` | Checks the sizing engine against the workbook's own Excel-computed results (167 scenarios; runs on every build) |
 | `web/scripts/sizer-golden/`         | Regenerates those golden results by driving Excel over a copy of the workbook (`scenarios.py` + `Get-SizerGolden.ps1`) |
 | `web/src/lib/deployment-plan.ts`    | Deployment-plan engine — structured epics/stories/tasks + Markdown/CSV exporters + progress tracking |
 | `web/src/lib/test-plan.ts`          | Test-plan engine — scope-driven verification cases in phases TP-0…TP-6, each mapped to the epic/story it proves; result tracking + exporters (customer **report** with a verdict and an exit-criteria self-audit, working **CSV**, full **runbook**) |

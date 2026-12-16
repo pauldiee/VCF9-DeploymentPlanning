@@ -21,11 +21,11 @@
   Only the Excel process this script starts is closed afterwards.
 
 .NOTES
-  Version: 1.0.0
+  Version: 1.0.1
 #>
 param(
-  [string]$Workbook = (Join-Path $PSScriptRoot '..\..\..\reference\vcf-9.1.1-planning-and-preparation-workbook.xlsx'),
-  [string]$Revision = 'v1.9.1.102',
+  [string]$Workbook = (Join-Path $PSScriptRoot '..\..\..\reference\vcf-9.1.1-9.1.2-planning-and-preparation-workbook.xlsx'),
+  [string]$Revision = 'v1.9.1.200',
   [string]$OutFile = (Join-Path $PSScriptRoot "..\..\test\sizer-golden-$Revision.json")
 )
 $ErrorActionPreference = 'Stop'

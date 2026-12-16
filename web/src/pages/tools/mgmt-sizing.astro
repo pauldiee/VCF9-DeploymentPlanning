@@ -662,7 +662,8 @@ const opt = (values: readonly string[]) => values;
     const stretchedStore = state.clusterType === 'Stretched (multi-AZ)';
     ($('stretchHint') as HTMLElement).hidden = state.clusterType === 'Standard' || (vsanStore && !state.clusterType.includes('vMSC'));
     $('breakdownTitle').textContent = vsanStore ? 'vSAN raw capacity breakdown' : 'Datastore capacity breakdown (NFS / FC)';
-    const fttFactor = state.storageType === 'vSAN-ESA' ? '×1.5, ESA' : '×2, OSA';
+    // policy picked from the workbook host count (workbook O18 / R18)
+    const fttFactor = `${r.vsan.policy}, ×${r.vsan.policyFactor}`;
     const breakdown: Array<[string, string]> = vsanStore
       ? [
           ['VM capacity (disk)', `${gb(r.vsan.vmCapacity)} GB`],

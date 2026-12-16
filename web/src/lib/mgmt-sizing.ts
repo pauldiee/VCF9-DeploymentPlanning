@@ -1,7 +1,7 @@
 // VCF 9.1 Management Domain sizing engine.
 //
 // Reproduces the calculation in the Broadcom "Planning and Preparation
-// Workbook" for VCF 9.1.1 (rev v1.9.1.102), sheet *Management Domain Sizing*,
+// Workbook" for VCF 9.1.1 / 9.1.2 (rev v1.9.1.200), sheet *Management Domain Sizing*,
 // and adds a fit check the spreadsheet does not have: given a proposed cluster
 // (host count + per-host spec), does the fleet fit at N-1 (or N/2 stretched),
 // and where is the headroom.
@@ -9,13 +9,13 @@
 // The tables below are generated from the workbook's `table_*` named ranges
 // (Static Reference Tables), not retyped. The component rows and the host /
 // capacity summary follow the sheet's formulas row by row (rows 8-30, R8,
-// R15-R20, Static Reference Tables D388:D398 for the services-runtime workers),
-// and are verified against the workbook's own Excel-computed results for 127
+// R15-R20, Static Reference Tables D388:J394 for the services-runtime workers),
+// and are verified against the workbook's own Excel-computed results for 167
 // input scenarios: web/scripts/verify-sizer.mjs + web/test/sizer-golden-*.json.
 //
-// Source of truth: reference/vcf-9.1.1-planning-and-preparation-workbook.xlsx.
+// Source of truth: reference/vcf-9.1.1-9.1.2-planning-and-preparation-workbook.xlsx.
 
-export const WORKBOOK_REVISION = 'v1.9.1.102';
+export const WORKBOOK_REVISION = 'v1.9.1.200';
 
 // ---------------------------------------------------------------------------
 // Workbook tables (generated from the named ranges — keys and values verbatim)
@@ -73,11 +73,11 @@ const T = {
   vrli_appliance_disk: { "Small": 575, "Medium": 575, "Large": 575 },
   vodap_worker_cpu: { "SimpleSmall": 16, "High AvailabilitySmall": 16, "High AvailabilityMedium": 31, "High AvailabilityLarge": 47 },
   vodap_worker_ram: { "SimpleSmall": 20, "High AvailabilitySmall": 20, "High AvailabilityMedium": 41, "High AvailabilityLarge": 62 },
-  software_depot_cpu: { "SimpleSmall": 2, "High AvailabilitySmall": 2, "High AvailabilityMedium": 3, "High AvailabilityLarge": 4 },
-  software_depot_ram: { "SimpleSmall": 2, "High AvailabilitySmall": 2, "High AvailabilityMedium": 3, "High AvailabilityLarge": 6 },
+  software_depot_cpu: { "SimpleSmall": 0.9, "High AvailabilitySmall": 0.9, "High AvailabilityMedium": 1.8, "High AvailabilityLarge": 3 },
+  software_depot_ram: { "SimpleSmall": 1.25, "High AvailabilitySmall": 1.25, "High AvailabilityMedium": 2.64, "High AvailabilityLarge": 5 },
   software_depot_disk: { "SimpleSmall": 1500, "High AvailabilitySmall": 1500, "High AvailabilityMedium": 1500, "High AvailabilityLarge": 1500 },
   idbroker_cpu: { "SimpleSmall": 1.5, "High AvailabilitySmall": 3, "High AvailabilityMedium": 5, "High AvailabilityLarge": 10 },
-  idbroker_ram: { "SimpleSmall": 2, "High AvailabilitySmall": 5, "High AvailabilityMedium": 5, "High AvailabilityLarge": 20 },
+  idbroker_ram: { "SimpleSmall": 2, "High AvailabilitySmall": 5, "High AvailabilityMedium": 9, "High AvailabilityLarge": 24 },
   idbroker_disk: { "SimpleSmall": 20, "High AvailabilitySmall": 60, "High AvailabilityMedium": 60, "High AvailabilityLarge": 120 },
   sddc_lcm_cpu: { "SimpleSmall": 2, "High AvailabilitySmall": 2.5, "High AvailabilityMedium": 2.5, "High AvailabilityLarge": 2.5 },
   sddc_lcm_ram: { "SimpleSmall": 3, "High AvailabilitySmall": 3.5, "High AvailabilityMedium": 3.5, "High AvailabilityLarge": 3.5 },
@@ -86,7 +86,7 @@ const T = {
   salt_raas_cpu: { "SimpleSmall": 1.15, "High AvailabilitySmall": 1.15, "High AvailabilityMedium": 4.5, "High AvailabilityLarge": 7 },
   salt_raas_ram: { "SimpleSmall": 2.6, "High AvailabilitySmall": 2.6, "High AvailabilityMedium": 6, "High AvailabilityLarge": 9 },
   telemetry_cpu: { "SimpleSmall": 0.5, "High AvailabilitySmall": 0.5, "High AvailabilityMedium": 1, "High AvailabilityLarge": 1 },
-  telemetry_ram: { "SimpleSmall": 2, "High AvailabilitySmall": 2, "High AvailabilityMedium": 3, "High AvailabilityLarge": 6 },
+  telemetry_ram: { "SimpleSmall": 0.5, "High AvailabilitySmall": 0.5, "High AvailabilityMedium": 1, "High AvailabilityLarge": 1 },
   fleet_cpu: { "SimpleSmall": 2, "High AvailabilitySmall": 2.5, "High AvailabilityMedium": 2.5, "High AvailabilityLarge": 2.5 },
   fleet_ram: { "SimpleSmall": 3, "High AvailabilitySmall": 3.5, "High AvailabilityMedium": 3.5, "High AvailabilityLarge": 3.5 },
   srm_cpu: { "Light": 2, "Standard": 8 },
@@ -393,23 +393,21 @@ export function deriveMgmtSizes(s: SizingState): DerivedSizes {
   return { vcenterSize, vcenterStorage, nsxManagerSize, nsxHaCluster: ha };
 }
 
-// VCF services runtime worker count and size (rows 23 + Static Reference
-// Tables D388:D398). Workers are sized from the Day-0 services plus the Day-N
-// services hosted on the runtime (Log Management, Real-time Metrics, and on an
-// additional instance Software Depot / Identity Broker), with 1.2x RAM and
-// 1.09x CPU headroom, then the workbook's per-profile +1 node adjustments.
+// VCF services runtime worker count and size (row 23 + Static Reference
+// Tables D388:J394, workbook v1.9.1.200). Workers are sized from the Day-0
+// services plus the Day-N services hosted on the runtime (Log Management,
+// Real-time Metrics, and on an additional instance Software Depot / Identity
+// Broker). Per-node capacity is the worker size minus a fixed overhead
+// (H393 = 8 GB RAM, I393 = 4 vCPU); no headroom factor (v1.9.1.102 had
+// 1.2x RAM / 1.09x CPU). The node count then follows J394's per-profile rules.
 // The first-instance rows of table_vcfms_worker_cpu / _ram are formulas, not
-// constants: =IF(AND(logs="Exclude", rtm="Exclude"), <base>, <Day-N size>).
-// T holds the base values (no Log Management / Real-time Metrics); these are
-// the Day-N sizes the workbook switches to when either is included.
-const VCFMS_WORKER_DAYN_CPU: Record<string, number> = {
-  'First InstanceSimpleSmall': 16, 'First InstanceHigh AvailabilitySmall': 16,
-  'First InstanceHigh AvailabilityMedium': 24, 'First InstanceHigh AvailabilityLarge': 24,
-};
-const VCFMS_WORKER_DAYN_RAM: Record<string, number> = {
-  'First InstanceSimpleSmall': 32, 'First InstanceHigh AvailabilitySmall': 32,
-  'First InstanceHigh AvailabilityMedium': 48, 'First InstanceHigh AvailabilityLarge': 48,
-};
+// constants: =IF(logs="Exclude", <base>, F393/G393), and F393/G393 pick the
+// Log Management worker size (Small: 16 vCPU / 32 GB, Medium/Large: 24 / 48).
+// Real-time Metrics no longer changes the worker size (it did in v1.9.1.102).
+const VCFMS_WORKER_OVERHEAD_RAM = 8; // H393
+const VCFMS_WORKER_OVERHEAD_CPU = 4; // I393
+const vcfmsLogsWorker = (logsSize: string) =>
+  logsSize === 'Small' ? { cpu: 16, ram: 32 } : { cpu: 24, ram: 48 }; // F393 / G393
 
 export interface WorkerSizing { nodes: number; cpu: number; ram: number; disk: number; perNodeCpu: number; perNodeRam: number }
 export function vcfmsWorkers(s: SizingState): WorkerSizing {
@@ -422,9 +420,9 @@ export function vcfmsWorkers(s: SizingState): WorkerSizing {
   const addl = !vvf && s.instanceModel === 'Additional Instance';
   const logs = s.logsSize !== 'Exclude';
   const rtm = !vvf && s.vcfRtm;
-  const dayN = logs || rtm;
-  const wCpu = (dayN ? VCFMS_WORKER_DAYN_CPU[key] : undefined) ?? lk(T.vcfms_worker_cpu, key);
-  const wRam = (dayN ? VCFMS_WORKER_DAYN_RAM[key] : undefined) ?? lk(T.vcfms_worker_ram, key);
+  const logsWorker = logs && !addl ? vcfmsLogsWorker(s.logsSize) : null;
+  const wCpu = logsWorker ? logsWorker.cpu : lk(T.vcfms_worker_cpu, key); // F393
+  const wRam = logsWorker ? logsWorker.ram : lk(T.vcfms_worker_ram, key); // G393
   const reps = logs ? Math.min(LOGS_REPLICA_MAX, Math.max(logsReplicaMin(s.logsSize), s.logsReplicas)) : 0;
   const sd = addl && s.vcfSd;
   const idb = addl && s.vcfIdb;
@@ -450,15 +448,29 @@ export function vcfmsWorkers(s: SizingState): WorkerSizing {
     : lk(T.idbroker_ram, prof) + lk(T.software_depot_ram, prof) + lk(T.sddc_lcm_ram, prof) + lk(T.salt_ram, prof)
       + lk(T.salt_raas_ram, prof) + lk(T.telemetry_ram, prof) + lk(T.fleet_ram, prof);
   const up = ceil;
-  const ramNeed = up((dnRam + d0Ram) * 1.2); // D390
-  const cpuNeed = up((dnCpu + d0Cpu) * 1.09); // D391
-  const byRam = (wRam ? up(ramNeed / wRam) : 0)
-    + (key === 'Additional InstanceSimpleSmall' || key === 'First InstanceHigh AvailabilityMedium' ? 0 : 1); // D388
-  const byCpu = (wCpu ? up(cpuNeed / wCpu) : 0)
-    + (key === 'Additional InstanceSimpleSmall' ? 0
-      : !logs && !rtm && key === 'Additional InstanceHigh AvailabilityMedium' ? 0
-      : (logs || rtm) && key === 'First InstanceHigh AvailabilityMedium' ? 0 : 1); // D389
-  const nodes = Math.max(byRam, byCpu); // J23
+  const ramNeed = up(dnRam + d0Ram); // D390
+  const cpuNeed = up(dnCpu + d0Cpu); // D391
+  const byRam = up(ramNeed / Math.max(1, wRam - VCFMS_WORKER_OVERHEAD_RAM)); // D388
+  const byCpu = up(cpuNeed / Math.max(1, wCpu - VCFMS_WORKER_OVERHEAD_CPU)); // D389
+  const m = Math.max(byRam, byCpu);
+  const simple = s.deploymentModel === 'Simple';
+  const large = s.deploymentSize === 'Large';
+  // J394 (row 23 reads it)
+  const formulaNodes = addl
+    ? (rtm
+      ? (simple ? 3 : s.deploymentSize === 'Small' ? 4 : s.deploymentSize === 'Medium' ? 5 : m + 1)
+      : (simple ? 1 : m + 1))
+    : !logs && !rtm
+      ? (large ? m + 1 : m)
+      : (large ? m : Math.max(simple ? 4 : 5, m));
+  // VVF (tool's own model, #503): v1.9.1.200's formula drops VVF Simple/Small
+  // and HA-Medium to 1 worker, because VVF runs fewer Day-0 services. Never go
+  // below what a VCF first instance of the same profile gets without Day-N
+  // services (Simple/Small 2, HA-Small 3, HA-Medium 3, HA-Large 4).
+  const vvfFloor = vvf
+    ? vcfmsWorkers({ ...s, platform: 'VCF', instanceModel: 'First Instance', logsSize: 'Exclude', vcfRtm: false, vcfSd: false, vcfIdb: false }).nodes
+    : 0;
+  const nodes = Math.max(formulaNodes, vvfFloor);
   return { nodes, cpu: nodes * wCpu, ram: nodes * wRam, disk: lk(T.vcfms_worker_disk, key) + dnDisk, perNodeCpu: wCpu, perNodeRam: wRam };
 }
 
@@ -565,11 +577,13 @@ export function components(s: SizingState): Component[] {
   if (s.aviSize !== 'Excluded') {
     add(14, 'Management Avi Load Balancer', 3, lk(T.avi_lb_cpu, s.aviSize) * 3, lk(T.avi_lb_ram, s.aviSize) * 3, lk(T.avi_lb_disk, s.aviSize) * 3);
   }
-  // 15 Management Security Services Platform — sized by the mgmt NSX Manager size
+  // 15 Management Security Services Platform — sized by the mgmt NSX Manager size.
+  // Nodes = workers + controller; the installer is row 16 only (v1.9.1.102
+  // also counted it here).
   const mgmtSsp = s.ssp === 'Include';
   if (mgmtSsp) {
     const z = SSP_SIZE(d.nsxManagerSize);
-    add(15, 'Management Security Services Platform', lk(T.ssp_workers, z) + lk(T.ssp_controller, z) + lk(T.ssp_sspi, z),
+    add(15, 'Management Security Services Platform', lk(T.ssp_workers, z) + lk(T.ssp_controller, z),
       lk(T.ssp_cpu, z), lk(T.ssp_ram, z), lk(T.ssp_disk, z));
   }
   // 16 SSP Installer — one per five SSP deployments (mgmt first, then WLDs)
@@ -714,7 +728,7 @@ export interface Dimension {
 export interface SizingResult {
   components: Component[];
   totals: { nodes: number; cpu: number; ram: number; disk: number };
-  vsan: { vmCapacity: number; swap: number; interim: number; redundancy: number; reserve: number; growth: number; raw: number };
+  vsan: { vmCapacity: number; swap: number; interim: number; redundancy: number; reserve: number; growth: number; raw: number; policy: string; policyFactor: number };
   workbookHosts: number; // the workbook's own minimum host count (cell R8); VVF: vvfHostCount
   requiredHosts: number; // workbook R8, raised for vSAN capacity and stretched clusters
   derived: DerivedSizes;
@@ -793,6 +807,23 @@ export function licensing(s: SizingState): Licensing {
   };
 }
 
+// vSAN storage policy the workbook sizes with (cells O18 / R18, v1.9.1.200):
+// picked from the workbook's own host count (R8, "calculated_mgmt_host_count"),
+// i.e. the recommended host count, not the minimum. ESA: RAID-6 4+2 from 7
+// hosts (x1.5), Adaptive RAID-5 4+1 at 6 (x1.25), Adaptive RAID-5 2+1 below
+// (x1.5). OSA: RAID-5 3+1 from 5 hosts (x1.33), RAID-1 below (x2). NFS / FC
+// take the OSA factor in R18 too, but their growth step reads R17, so it has no
+// effect there.
+export function vsanPolicy(storageType: string, hosts: number): { name: string; factor: number } {
+  if (storageType === 'vSAN-ESA') {
+    if (hosts >= 7) return { name: 'vSAN ESA RAID-6 4+2 (FTT2)', factor: 1.5 };
+    if (hosts >= 6) return { name: 'vSAN ESA Adaptive RAID-5 4+1', factor: 1.25 };
+    return { name: 'vSAN ESA Adaptive RAID-5 2+1', factor: 1.5 };
+  }
+  if (hosts >= 5) return { name: 'vSAN OSA RAID-5 3+1', factor: 1.33 };
+  return { name: 'vSAN OSA RAID-1', factor: 2 };
+}
+
 export function compute(s: SizingState): SizingResult {
   const comps = components(s);
   const totals = comps.reduce(
@@ -809,7 +840,9 @@ export function compute(s: SizingState): SizingResult {
   const vmCapacity = totals.disk;
   const swap = totals.ram;
   const interim = vmCapacity + swap;
-  const redundancy = ceil(interim * (s.storageType === 'vSAN-ESA' ? 1.5 : 2));
+  const workbookHosts = s.platform === 'VVF' ? vvfHostCount(s, totals) : workbookHostCount(s, comps);
+  const policy = vsanPolicy(s.storageType, workbookHosts);
+  const redundancy = ceil(interim * policy.factor);
   const reserve = ceil(redundancy * (1 + s.reservePct / 100));
   const growth = isVsan(s.storageType) ? ceil(reserve * (1 + s.growthPct / 100)) : ceil(interim * (1 + s.growthPct / 100));
   // Stretched vSAN mirrors the full dataset into each AZ (sizer addition).
@@ -819,7 +852,6 @@ export function compute(s: SizingState): SizingResult {
   const perHostRaw = s.capacityDisksPerHost * s.capacityDiskSizeGb;
   const storageAvailable = isVsan(s.storageType) ? perHostRaw * n : s.externalStorageGb;
 
-  const workbookHosts = s.platform === 'VVF' ? vvfHostCount(s, totals) : workbookHostCount(s, comps);
   let requiredHosts = workbookHosts;
   const hostsForStorage = isVsan(s.storageType) && perHostRaw > 0 ? ceil(raw / perHostRaw) : 0;
   requiredHosts = Math.max(requiredHosts, hostsForStorage);
@@ -846,7 +878,7 @@ export function compute(s: SizingState): SizingResult {
 
   return {
     components: comps, totals,
-    vsan: { vmCapacity, swap, interim, redundancy, reserve, growth, raw },
+    vsan: { vmCapacity, swap, interim, redundancy, reserve, growth, raw, policy: policy.name, policyFactor: policy.factor },
     workbookHosts, requiredHosts,
     derived: deriveMgmtSizes(s),
     workers: vcfmsWorkers(s),
