@@ -141,6 +141,7 @@ language toggle in the header. English remains the canonical text.
 | ----------------------------------- | ------------------------------------------------------ |
 | `reference/vcf-9.1-planning-and-preparation-workbook.xlsx` | Pinned copy of the Broadcom workbook (v1.9.1.001) — the revision this repo's cell mapping targets |
 | `reference/vcf-9.1.1-planning-and-preparation-workbook.xlsx` | Broadcom workbook for VCF 9.1.1 (v1.9.1.102) — the revision the sizing tool reproduces |
+| `reference/vcf-9.1.1-9.1.2-planning-and-preparation-workbook.xlsx` | Broadcom workbook for VCF 9.1.1 and 9.1.2 (v1.9.1.200, adds the VCF Fleet Disaster Recovery sheet and HCX inputs) — pinned, not yet the mapping or sizer target (#503, #504) |
 | `web/public/templates/`             | Blank fillable **CSV planning templates** (IP/DNS, VLAN, NTP/AD/CA, BGP, firewall request, vSphere Supervisor prep 9.0/9.1) — downloadable from the site; feed the workbook / Coscia planner |
 | `samples/`                          | Worked examples (Rainpole-style) — e.g. a filled Step 1 network/DNS plan |
 | `research/`                          | Scratch research notes (not published on the site) — e.g. IPv6 support on the VPC model + VCF Automation |

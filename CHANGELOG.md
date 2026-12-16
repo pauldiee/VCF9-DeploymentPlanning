@@ -1,5 +1,14 @@
 # Changelog
 
+## v7.3.9 – 2026-12-16
+- **Pinned Broadcom Planning and Preparation workbook v1.9.1.200 for VCF
+  9.1.1 and 9.1.2 (#502)** as
+  `reference/vcf-9.1.1-9.1.2-planning-and-preparation-workbook.xlsx`. It
+  adds the *VCF Fleet Disaster Recovery* sheet and HCX deployment inputs.
+  The cell mapping and the sizer still target v1.9.1.001 and v1.9.1.102;
+  the follow-up is tracked in #503 (sizer), #504 (cell mapping) and #505
+  (docs/38 and docs/39).
+
 ## v7.3.8 – 2026-12-11
 - **`tools/Test-VCFPostDeploy.ps1` 0.1.2: check 12b accepts syslog
   options after the port (#501).** A target such as
