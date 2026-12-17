@@ -1,5 +1,25 @@
 # Changelog
 
+## v7.4.2 – 2026-12-18
+- **Version Overview: vCenter and ESX 9.1.2.0100 (#506).** Broadcom opened
+  the 9.1.2 patch tree on 17 Dec 2026 in a new layout: one rolling
+  release-notes page per component (`vcenter-9-1-2-x-release-notes.html`)
+  instead of indexes with a leaf per patch. The scraper got a 404 on the
+  old index paths and fell back to the BOM, so the overview kept 9.1.2.0
+  as latest. `scrape-versions.mjs` now finds a component's rolling page
+  from the tree's root page and takes its newest patch section; the old
+  index walk stays as fallback. vCenter 9.1.2.0100 (build 26005978) and
+  ESX 9.1.2.0100 (build 26015476, live patchable) are now shown;
+  vCenter 9.1.2.0100 is the 9.1.x fix for VMSA-2026-0012.
+- **Scraper tripwire (#506).** Because every maintenance version so far
+  got its own tree layout, the scraper now compares the highest patch
+  version mentioned in a line's tree (root page and the pages it links)
+  with the newest version it read. A newer one in the tree is recorded as
+  a `tripwire:<line>` source error, and the refresh workflow opens one
+  issue for it (`issues: write`), so a missed patch shows up the same day
+  instead of passing as "no patch yet". Tested against the old code path:
+  it fires on exactly the 9.1.2.0100 miss.
+
 ## v7.4.1 – 2026-12-18
 - **Security advisories: VMSA-2026-0012 and VMSA-2026-0013 (#489).** Both
   published 17 Dec 2026, read from Broadcom's advisory pages on 18 Dec.

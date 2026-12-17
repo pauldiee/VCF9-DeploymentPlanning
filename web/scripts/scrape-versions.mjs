@@ -81,8 +81,10 @@ const FAMILY = '9';
 //   9.1.2 (#487): `patch` points at the tree Broadcom will open as patch-releases-9-1-2-x. Until it
 //   exists every index 404s, scrapeTechdocs() returns null and the line runs at its BOM builds;
 //   `hasPatchTree` is set from whether any row came from a patch leaf, so the line switches over
-//   by itself. 9.1.1 is frozen from 9.1.2 GA: VMSA-2026-0011 (24 NOV 2026, online later that day)
-//   lists 9.1.2 as the vCenter and ESX fix for 9.1.x.x, with no 9.1.1.x build. Every advisory
+//   by itself. The tree opened on 17 DEC 2026 in a new layout (#506): one rolling page per
+//   component instead of indexes with a leaf per patch, read by scrapeRolling(); the tripwire
+//   (treeTripwire()) flags the next layout change instead of letting it fall back to the BOM.
+//   9.1.1 is frozen from 9.1.2 GA: VMSA-2026-0011 (24 NOV 2026, online later that day) lists 9.1.2 as the vCenter and ESX fix for 9.1.x.x, with no 9.1.1.x build. Every advisory
 //   is also in web/src/data/vmsa.json, shown on /security-advisories/ (#489).
 const LINES = [
   {
@@ -481,9 +483,78 @@ function applyDepotVerified(r, c, line) {
   };
 }
 
+// Rolling release-notes page (#506). The 9.1.2 tree (opened 17 DEC 2026 with vCenter and ESX
+// 9.1.2.0100) has no component indexes and no leaf per patch: its root page links one page per
+// component, "<tree>/<slug>-9-1-2-x-release-notes.html", that carries every patch of the
+// maintenance version as its own "<version> | <date> | Build <n>" section. Found through the
+// tree's root page, so a component only takes this route once Broadcom links its page there.
+// Every section header is read and the highest EEHH wins (Broadcom's section order is not
+// relied on); the ESX "Live Patchable" row is read from that section only.
+const rollingRe = (slug, y, z) => new RegExp(`/${slug}-9-?${y}-?${z}-?x-release-notes\\.html$`, 'i');
+async function scrapeRolling(c, line) {
+  const root = `${line.patch}.html`;
+  const rootHtml = await fetchText(root).catch((err) => {
+    if (/^HTTP 404$/.test(String(err.message || err))) return null;
+    throw err;
+  });
+  if (!rootHtml) return null;
+  const re = rollingRe(c.leafSlug, line.y, line.z);
+  const page = hrefs(rootHtml, root).find((h) => re.test(h));
+  if (!page) return null;
+  const text = plain(await fetchText(page));
+  const label = c.leafLabel ? `${c.leafLabel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s+` : '';
+  const hdr = new RegExp(label + /(9\.\d+\.\d+\.\d{4})\s*\|\s*([^|]+?)\s*\|\s*(?:(?:ISO\s+)?Build\s*(\d+)|(\d{8})(?!\d))/.source, 'gi');
+  const hits = [...text.matchAll(hdr)];
+  if (!hits.length) throw new Error(`rolling page ${page} has no "<version> | <date> | Build <n>" header`);
+  // Each section is handed to extractLeafBuild so the 8-digit check and knownBadRender apply.
+  let best = null;
+  hits.forEach((m, i) => {
+    const section = text.slice(m.index, i + 1 < hits.length ? hits[i + 1].index : undefined);
+    const got = extractLeafBuild(section, c);
+    if (got && (!best || eehh(got.version) > eehh(best.got.version))) best = { got, section };
+  });
+  if (!best) return null;
+  if (c.livePatch) best.got.livePatchable = extractLivePatchable(best.section);
+  return { ...best.got, sourceUrl: page, patched: true };
+}
+
+// Tripwire (#506). Broadcom lays out each maintenance version's patch tree differently (9.1.0:
+// sub-indexes per patch, 9.1.1: an index per product, 9.1.2: one rolling page per component),
+// and a layout the scraper doesn't know looks the same as "no patch yet": every row quietly
+// falls back to the BOM. So: read the tree's root page and the pages it links directly inside
+// the tree, take the highest 9.Y.Z.EEHH mentioned there, and compare it with the highest version
+// actually read for the line. A newer version in the tree than in the data means a patch was
+// missed; that is recorded as a `tripwire:<line>` source error, which the workflow turns into an
+// issue. It does not say which component was missed, only that the layout needs a look.
+async function treeTripwire(line, comps) {
+  const root = `${line.patch}.html`;
+  const rootHtml = await fetchText(root).catch((err) => {
+    if (/^HTTP 404$/.test(String(err.message || err))) return null;
+    throw err;
+  });
+  if (!rootHtml) return null; // tree not opened yet
+  const dir = line.patch + '/';
+  const pages = [rootHtml];
+  for (const h of hrefs(rootHtml, root).filter((u) => u.startsWith(dir))) {
+    pages.push(await fetchText(h).catch(() => ''));
+  }
+  const verRe = new RegExp(`\\b9\\.${line.y}\\.${line.z}\\.(\\d{4})\\b`, 'g');
+  let seen = 0;
+  for (const p of pages) for (const m of plain(p).matchAll(verRe)) seen = Math.max(seen, parseInt(m[1], 10));
+  const read = Math.max(0, ...comps.filter((c) => c.version).map((c) => {
+    const m = String(c.version).match(/^9\.\d+\.\d+\.(\d{4})$/);
+    return m ? parseInt(m[1], 10) : 0;
+  }));
+  if (seen <= read) return null;
+  const pad = (n) => String(n).padStart(4, '0');
+  return { error: `patch tree mentions ${line.v}.${pad(seen)} but the newest version read for this line is ${line.v}.${pad(read)}: Broadcom may have changed the tree layout, check the scraper` };
+}
+
 // Walk a line's patch tree for one component. Returns null (not throw) when the tree is
 // reachable but carries no leaf for this component yet -- the caller then falls back to the BOM.
 async function scrapeTechdocs(c, line) {
+  const rolling = await scrapeRolling(c, line);
+  if (rolling) return rolling;
   const re = leafRe(c.leafSlug, line.y, line.z);
   let index, indexHtml = null;
   for (const p of [].concat(c.indexPath)) {
@@ -645,6 +716,13 @@ async function main() {
           comps.push({ ...base, version: null, build: null, releaseDate: null, sourceUrl: line.bom, patched: null });
           console.warn(`MISS ${line.v}  ${c.key.padEnd(20)} no prior value  (${err.message})`);
         }
+      }
+    }
+    if (line.patch) {
+      const trip = await treeTripwire(line, comps).catch((err) => ({ error: `tripwire could not read the tree: ${err.message || err}` }));
+      if (trip) {
+        errors.push({ key: `tripwire:${line.v}`, source: `${line.patch}.html`, error: trip.error });
+        console.warn(`TRIP ${line.v}  ${trip.error}`);
       }
     }
     lines.push({ v: line.v, minor: `9.${line.y}`, ga: line.ga, hasPatchTree: comps.some((c) => c.patched),

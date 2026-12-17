@@ -17,6 +17,7 @@ on:
 permissions:
   contents: write
   actions: write
+  issues: write
 
 concurrency:
   group: scrape-versions
@@ -36,6 +37,23 @@ jobs:
 
       - name: Scrape Broadcom version data
         run: node web/scripts/scrape-versions.mjs
+
+      - name: Open an issue when the tripwire fires (#506)
+        # A patch-tree layout the scraper doesn't know looks like "no patch yet" and keeps CI
+        # green. The scraper records `tripwire:<line>` in _sourceErrors when the tree mentions a
+        # newer patch than it read; turn that into one open issue (no duplicates).
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          trips=$(jq -r '._sourceErrors[] | select(.key | startswith("tripwire:")) | "- **\(.key)**: \(.error) (\(.source))"' web/src/data/vcf-versions.json)
+          if [ -z "$trips" ]; then echo "No tripwire."; exit 0; fi
+          title="Version scraper tripwire: patch tree has a newer patch than the data"
+          if [ -n "$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[].number')" ]; then
+            echo "Tripwire issue already open."; exit 0
+          fi
+          printf 'The scheduled scrape found a patch in a TechDocs patch tree that it could not read (see #506):\n\n%s\n\nRun: %s/%s/actions/runs/%s\n' \
+            "$trips" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > trip.md
+          gh issue create --title "$title" --body-file trip.md --label bug --label "requested-by: Paul van Dieen"
 
       - name: Commit refreshed data if changed
         id: commit

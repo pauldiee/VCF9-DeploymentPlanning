@@ -11,27 +11,28 @@
       "v": "9.1.2",
       "minor": "9.1",
       "ga": "2026-11-24",
-      "hasPatchTree": false,
+      "hasPatchTree": true,
       "components": [
         {
           "key": "vcenter",
           "name": "vCenter Server",
           "category": "Core",
-          "version": "9.1.2.0",
-          "build": "25946533",
-          "releaseDate": "2026-11-24",
-          "sourceUrl": "https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/release-notes/vmware-cloud-foundation-9-1-2-0-release-notes/vmware-cloud-foundation-9-1-2-0-bill-of-material.html",
-          "patched": false
+          "version": "9.1.2.0100",
+          "build": "26005978",
+          "releaseDate": "2026-12-17",
+          "sourceUrl": "https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/release-notes/patch-releases-9-1-2-x/vcenter-9-1-2-x-release-notes.html",
+          "patched": true
         },
         {
           "key": "esxi",
           "name": "ESXi",
           "category": "Core",
-          "version": "9.1.2.0",
-          "build": "25946735",
-          "releaseDate": "2026-11-24",
-          "sourceUrl": "https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/release-notes/vmware-cloud-foundation-9-1-2-0-release-notes/vmware-cloud-foundation-9-1-2-0-bill-of-material.html",
-          "patched": false
+          "version": "9.1.2.0100",
+          "build": "26015476",
+          "releaseDate": "2026-12-17",
+          "sourceUrl": "https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/release-notes/patch-releases-9-1-2-x/esx-9-1-2-x-release-notes.html",
+          "patched": true,
+          "livePatchable": true
         },
         {
           "key": "nsx",
