@@ -1,5 +1,19 @@
 # Changelog
 
+## v7.4.1 – 2026-12-18
+- **Security advisories: VMSA-2026-0012 and VMSA-2026-0013 (#489).** Both
+  published 17 Dec 2026, read from Broadcom's advisory pages on 18 Dec.
+  0012 (Critical): ESX CVE-2026-149556 is fixed in the builds 0011 already
+  required (ESX 9.1.2.0 GA, 9.0.2.0200); vCenter CVE-2026-149565/-149566/
+  -149567 is fixed in the new vCenter patch 9.1.2.0100 only, with vCenter
+  9.0 still patch pending; VMware Remote Console 13.1.2. 0013 (Critical,
+  CVE-2026-126533 Kubernetes SSRF): no patch yet, workaround KBs for vSphere
+  Supervisor 9.1 (KB467719), Data Services Manager 9.x (KB467771) and
+  vSphere Kubernetes releases 1.33-1.37 (KB467718), with Broadcom's note
+  that VCF Automation organizations can enable a Supervisor. The page's
+  "newest maintenance version" note names 0012's 9.1.2.0100. Checked date
+  2026-12-18; no other advisory changed since 3 Dec.
+
 ## v7.4.0 – 2026-12-16
 - **Sizer re-pinned to workbook v1.9.1.200 (VCF 9.1.1 / 9.1.2) (#503).**
   `web/src/lib/mgmt-sizing.ts` follows the new formulas: services-runtime

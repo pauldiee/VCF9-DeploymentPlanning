@@ -51,8 +51,9 @@ const otherFixes = (adv) => adv.rows.filter((r) => r.line === null);
     <p class="vo-note">
       <strong>Fixes go to the newest maintenance version.</strong> Since 9.1.1 the advisories list a
       9.1.x fix for the newest maintenance version only: VMSA-2026-0009 fixed vCenter 9.1.x in
-      9.1.1.0200 with no 9.1.0.x build, and VMSA-2026-0011 fixes vCenter and ESX 9.1.x in 9.1.2 with
-      no 9.1.1.x build. A fleet on an older maintenance version gets these fixes by upgrading.
+      9.1.1.0200 with no 9.1.0.x build, VMSA-2026-0011 fixes vCenter and ESX 9.1.x in 9.1.2 with
+      no 9.1.1.x build, and VMSA-2026-0012 fixes vCenter 9.1.x in the 9.1.2.0100 patch only. A fleet
+      on an older maintenance version gets these fixes by upgrading.
       Broadcom states patches are cumulative (&ldquo;the current version includes all previously
       released fixes&rdquo;, VMSA-2026-0009 note [1]).
     </p>
