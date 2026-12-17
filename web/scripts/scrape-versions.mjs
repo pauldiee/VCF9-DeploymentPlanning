@@ -85,7 +85,8 @@ const FAMILY = '9';
 //   component instead of indexes with a leaf per patch, read by scrapeRolling(); the tripwire
 //   (treeTripwire()) flags the next layout change instead of letting it fall back to the BOM.
 //   9.1.1 is frozen from 9.1.2 GA: VMSA-2026-0011 (24 NOV 2026, online later that day) lists
-//   9.1.2 as the vCenter and ESX fix for 9.1.x.x, with no 9.1.1.x build. Every advisory is also in web/src/data/vmsa.json, shown on /security-advisories/ (#489).
+//   9.1.2 as the vCenter and ESX fix for 9.1.x.x, with no 9.1.1.x build. Every advisory is also in
+//   web/src/data/vmsa.json, shown on /security-advisories/ (#489).
 const LINES = [
   {
     v: '9.1.2', y: 1, z: 2, ga: '2026-11-24', patch: `${TD}/patch-releases-9-1-2-x`,
