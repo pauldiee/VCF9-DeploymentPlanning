@@ -1,5 +1,10 @@
 # Changelog
 
+## v7.4.4 – 2026-12-18
+- **Licence: permission for ITQ (#508).** The README License section adds
+  an explicit permission for ITQ's internal documentation site, on top of
+  CC BY 4.0 (as in VCFUpgradeGuide).
+
 ## v7.4.3 – 2026-12-18
 - **Licence (#507).** In Paul's name: the guide text is CC BY 4.0
   (`LICENSE`), the code in `tools/`, `samples/` and `web/` is MIT
