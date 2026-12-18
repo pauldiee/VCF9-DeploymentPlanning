@@ -259,6 +259,16 @@ deployment JSON for the VCF Installer — see *Related tools* below.
 
 Paul van Dieen — <https://hollebollevsan.nl>
 
+## License
+
+Copyright (c) 2026 Paul van Dieen.
+
+- The guide text (`docs/`, `reference/`, `research/` and the pages of the
+  site) is licensed under [CC BY 4.0](LICENSE): share and adapt it, with
+  credit.
+- The code (`tools/`, `samples/` and the site source in `web/`) is licensed
+  under [MIT](LICENSE-CODE).
+
 ## Changelog
 
 See [CHANGELOG.md](CHANGELOG.md).

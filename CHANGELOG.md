@@ -1,5 +1,10 @@
 # Changelog
 
+## v7.4.3 – 2026-12-18
+- **Licence (#507).** In Paul's name: the guide text is CC BY 4.0
+  (`LICENSE`), the code in `tools/`, `samples/` and `web/` is MIT
+  (`LICENSE-CODE`); README gets a License section.
+
 ## v7.4.2 – 2026-12-18
 - **Version Overview: vCenter and ESX 9.1.2.0100 (#506).** Broadcom opened
   the 9.1.2 patch tree on 17 Dec 2026 in a new layout: one rolling
