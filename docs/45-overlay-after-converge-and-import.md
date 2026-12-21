@@ -94,9 +94,15 @@ Pools* → add a pool with the TEP range from §3.
    scope *"Created by"*.
 4. If *IPv4 Assignment* is *Use VMkernel Adapter*, change it to **Use IP
    Pool** and select the pool from Part 2.
-5. Before you save, check the uplink profile and teaming of this host switch:
-   the TEP VLAN and the uplinks from §3, never the iBFT vmnics. (This check is
-   this guide's addition; the KB doesn't mention the uplink profile.)
+5. Before you save, set the TEP VLAN. NSX takes it from the **uplink
+   profile** of this host switch, not from the Transport Node Profile itself:
+   *System* → *Fabric* → *Profiles* → *Uplink Profiles*, edit the profile the
+   host switch already uses and fill in **Transport VLAN** with the TEP VLAN
+   from §3. Check its teaming too: the uplinks from §3, never the iBFT
+   vmnics. The VLAN applies to every transport node that uses this profile,
+   so check first that no NSX Edge uses it (*System* → *Fabric* → *Nodes* →
+   *Edge Transport Nodes*). (This step is this guide's addition; KB 436531
+   doesn't mention the uplink profile.)
 6. *Add* → *Apply* → *Save*. The KB: this *"creates the TEP VMkernel ports on
    each ESXi host in the default cluster."*
 

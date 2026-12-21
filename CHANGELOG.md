@@ -1,5 +1,12 @@
 # Changelog
 
+## v7.5.0 – 2026-12-21
+- **docs/45: where the host TEP VLAN is set (#513).** Part 3 step 5 now
+  says the VLAN lives in the **Transport VLAN** field of the uplink profile
+  the host switch already uses (System → Fabric → Profiles → Uplink
+  Profiles), to be filled in there rather than in a new profile, and to
+  check first that no NSX Edge shares that profile.
+
 ## v7.4.9 – 2026-12-21
 - **docs/38: HCX IP addresses per site, clearer (#512).** New diagram
   `hcx-ix-network-profiles.svg`: the HCX-IX with its uplink to the peer IX
