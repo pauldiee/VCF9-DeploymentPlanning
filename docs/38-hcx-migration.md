@@ -16,7 +16,8 @@ is still a manual OVA install.
 > release notes), Broadcom KB articles and Broadcom's own *Workload Mobility
 > with VCF Operations HCX 9.1* blog series, read on 2026-11-04. §3.1 (IP
 > addresses per site) was re-read against the HCX 9.1 pages and KB 446376 on
-> 2026-12-07. **Not lab- or
+> 2026-12-07, and again against Network Profile Considerations and Concepts
+> (Last Updated 2026-12-17) on 2026-12-21. **Not lab- or
 > field-verified in this repo.** Where a step comes from the blog series rather
 > than TechDocs, it says so. HCX changes quickly between releases, so re-check
 > the [Interoperability Matrix][interop] and the release notes before you start.
@@ -185,13 +186,20 @@ management interface, it does not use other network profile networks."*
 
 #### The service mesh appliances: one IP per network profile
 
-What a network profile is, from [Network Profile Considerations and
-Concepts][npc] (HCX 9.1): *"One underlying vSphere Port Group (VSS or VDS) or
-NSX-based network"*, *"IP address information: gateway IP, the network prefix
-and MTU, and DNS"*, and *"A pool of IP addresses reserved for the HCX appliance
-to use during service mesh deployments."*
+Broadcom compares the traffic types to a router's ports: *"The uplink is used
+to connect the IX or NE appliance to its remote peer. The downlink traffic
+types (Management, vMotion, Replication) connect the IX or NE appliance to the
+local environment."* ([Network Profile Considerations and Concepts][npc]).
+For the HCX Interconnect (IX), that gives this picture:
 
-How addresses are consumed, from the same page:
+[![The HCX-IX with its uplink to the peer IX and its three downlinks to the local site, one IP per network profile; below it configuration 1, the minimum with two IPs](../web/public/diagrams/hcx-ix-network-profiles.png)](../web/public/diagrams/hcx-ix-network-profiles.svg)
+
+What a network profile is, from the same page: *"One underlying vSphere Port
+Group (VSS or VDS) or NSX-based network"*, *"IP address information: gateway
+IP, the network prefix and MTU, and DNS"*, and *"A pool of IP addresses
+reserved for the HCX appliance to use during service mesh deployments."*
+
+How addresses are consumed:
 
 - *"When a network profile network is used in a service mesh, each HCX
   appliance consumes a single IP address out of the configured IP pool."*
@@ -200,6 +208,16 @@ How addresses are consumed, from the same page:
   a dedicated network per traffic type means one vNIC and one IP in each.
 - *"When service mesh is deployed, every network profile that is included in
   the compute profile configuration is used."*
+
+What each traffic type is for:
+
+| Traffic type | Connects the appliance to | What runs over it |
+| --- | --- | --- |
+| **Uplink** | Its peer appliance at the other site: *"Used by service mesh components to reach their peer appliances"* | The tunnels, UDP 4500 (§3.4). Over the internet the destination uplink carries **public** IPs; *"Destination NAT configurations are not supported"*, the source can use SNAT |
+| **Management** | *"HCX appliance, vCenter, NTP, DNS"* | Control traffic, and vSphere Replication NFC (902): *"The HCX appliance always uses its Management interface for vSphere Replication NFC traffic."* |
+| **HCX vMotion** | *"the ESX cluster for vMotion-based services"* | vMotion, and the switchover of RAV, TCP 8000 both ways (§3.4) |
+| **Replication** | *"the ESX cluster for Replication-based services"* | Bulk and RAV replication data, 31031 / 32032 (§3.4). Only *"when the cluster hosts use a dedicated Replication VMkernel network"*; otherwise it runs over Management |
+| **Guest Network** | OS Assisted Migration only: *"the sentinel agent opens a connection to the SGW appliance over the guest network"* (9.1.1 and later) | OSAM replication from the guest |
 
 Which appliance uses which traffic type:
 
@@ -214,35 +232,72 @@ Which appliance uses which traffic type:
 The page lists HCX-WAN-OPT without traffic types; count it separately if you
 deploy it.
 
-#### Count the pool per site
+#### How many addresses per site
 
-Count every appliance on the site, including **NE HA standbys** (*"You must
-configure the network extension appliance count in the service mesh to include
-all planned standalone, HA Active, and HA Standby appliances"*,
-[System Requirements][sysreq]), and do it for **each service mesh**. Then add
-spare: during an upgrade or redeploy *"a second appliance is created for
-operation"* ([System Requirements][sysreq]). The page says that about storage;
-it doesn't say whether the second appliance takes pool addresses, so keep at
-least one spare per appliance in each pool.
+Count per site, and per service mesh:
 
-Worked example, **one service mesh, one IX and one NE HA pair** (two NE
-appliances), with separate management, uplink, vMotion and replication
-profiles. The same count applies **on each site**:
+1. **List the appliances:** one IX per service mesh; one NE per extension
+   appliance, **HA standbys included** (*"You must configure the network
+   extension appliance count in the service mesh to include all planned
+   standalone, HA Active, and HA Standby appliances"*, [System
+   Requirements][sysreq]); OSAM appliances if you use OSAM.
+2. **Per pool:** one IP for every appliance that uses that network profile.
+   Traffic types that share a profile share the IP.
+3. **Add spare.** During an upgrade or redeploy *"a second appliance is
+   created for operation"* ([System Requirements][sysreq]). The page says
+   that about storage and doesn't say whether the second appliance takes pool
+   addresses. **Our advice:** keep one spare IP per appliance in each pool.
+4. **Add the HCX Manager:** one IP and FQDN on the management network,
+   **outside** the pools.
 
-| Network profile | IX | NE (2) | In use | With spare (one per appliance) |
+The two sites usually get the same count. They differ when the sites are
+connected over the internet, because then the destination uplink needs public
+addresses and the source doesn't.
+
+**Configuration 1, the minimum** (Broadcom's *"Shared Management, Replication
+and Uplink with Dedicated vMotion"*, the lower half of the picture). One
+network carries management, uplink and replication; vMotion has its own:
+
+| Service mesh | Shared pool (Mgmt + Uplink + Repl.) | vMotion pool | In use | With spare | Plus |
+| --- | --- | --- | --- | --- | --- |
+| IX only, no network extension | 1 | 1 | **2** | 4 | HCX Manager |
+| IX + one NE | 2 | 1 | **3** | 6 | HCX Manager |
+| IX + an NE HA pair | 3 | 1 | **4** | 8 | HCX Manager |
+
+This only works when the destination appliances' management IPs are *"fully
+reachable from the source HCX appliances without NAT translation"*, so it fits
+sites that share one private network.
+
+**A dedicated network per traffic type** (the upper half of the picture), one
+IX and an NE HA pair. This is the worked example the address table below
+follows:
+
+| Network profile | IX | NE (2) | In use | With spare |
 | --- | --- | --- | --- | --- |
 | Management | 1 | 2 | 3 | 6 |
 | Uplink | 1 | 2 | 3 | 6 |
 | vMotion | 1 | – | 1 | 2 |
 | Replication | 1 | – | 1 | 2 |
+| **Total** | 4 | 4 | **8** | **16** |
 
-Share management, uplink and replication on one network (Broadcom's
-*configuration 1*) and that becomes **3 in use** in one pool plus 1 for vMotion.
-More networks to extend means more NE appliances: on an NSX destination,
-*"Additional network extension appliances are required when extending more than
-8 networks"* (7 with the enhanced appliances, which can also carry up to 128
-extensions per vNIC; [Requirements for Network Extension][nereq]).
+Plus the HCX Manager. Broadcom's configurations 2 and 3 sit between these two:
+a dedicated replication network (2) or a dedicated uplink network (3) on top of
+configuration 1.
 
+What adds addresses:
+
+- **Each extra service mesh** is a full extra set.
+- **More networks to extend** means more NE appliances, each with an IP in
+  management and uplink. On an NSX destination, *"Additional network extension
+  appliances are required when extending more than 8 networks"* (7 with the
+  enhanced appliances, which can also carry up to 128 extensions per vNIC;
+  [Requirements for Network Extension][nereq]).
+- **NE HA:** every standby counts like an active appliance.
+- **OSAM:** SGW and SRG take an IP in management and in the guest network, SDR
+  one in management.
+
+**Our advice:** a /28 per pool is enough for one or two service meshes with
+spare. It is not a Broadcom requirement.
 #### Rules for the pools and networks
 
 - **No overlap between profiles.** In HCX 9.1, overlapping ranges or subnets

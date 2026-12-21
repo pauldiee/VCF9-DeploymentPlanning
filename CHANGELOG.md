@@ -1,5 +1,16 @@
 # Changelog
 
+## v7.4.9 – 2026-12-21
+- **docs/38: HCX IP addresses per site, clearer (#512).** New diagram
+  `hcx-ix-network-profiles.svg`: the HCX-IX with its uplink to the peer IX
+  and its three downlinks (Management, vMotion, Replication) to the local
+  site, what each reaches and carries, and configuration 1 as the minimum
+  (two IPs on the IX). §3.1 gains a table of what each traffic type is for,
+  a four-step count per site, sizing tables for configuration 1 (IX only,
+  IX + NE, IX + NE HA pair) and for a dedicated network per traffic type,
+  and what adds addresses. Network Profile Considerations and Concepts
+  (HCX 9.1, Last Updated 2026-12-17) re-read verbatim 2026-12-21; the spare
+  IP per appliance and the /28 per pool are marked as our advice.
 ## v7.4.8 – 2026-12-21
 - **CLAUDE.md: nav icon check (#510).** The pre-commit checklist gains
   item 8: an `icon` in `web/src/nav.ts` must exist in Font Awesome 6.5.2,

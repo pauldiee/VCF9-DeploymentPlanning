@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1260 930" role="img" aria-labelledby="t d" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<title id="t">What the HCX Interconnect (IX) needs: one IP per network profile it uses</title>
+<desc id="d">Top: the HCX-IX with a dedicated network per traffic type, four vNICs and four IP addresses. Its uplink connects it to the peer IX at the other site and carries the tunnels on UDP 4500. Its three downlinks connect it to the local site: Management reaches the HCX Manager, vCenter, NTP, DNS and ESX management and carries control traffic and vSphere Replication NFC on 902; HCX vMotion reaches the ESX vMotion VMkernel ports on 8000 both ways; Replication reaches the ESX vSphere Replication VMkernel ports and carries the Bulk and RAV replication data on 31031 and 32032. Bottom: configuration 1, the minimum. Management, Uplink and Replication share one network, so the IX has one vNIC and one IP there, and vMotion has its own network and IP: two IP addresses for the IX. A network extension appliance on the same shared network uses one IP for Management and Uplink. Notes: one IP per appliance in each distinct network profile, count every IX and NE including NE standbys on both sites, NFC always uses the management interface, a dedicated Replication profile needs a Replication VMkernel on the hosts, and network profiles must not overlap.</desc>
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#475569"/></marker>
+<marker id="o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#c2410c"/></marker>
+<style>
+.lbl{font-size:13px;fill:#0f172a;paint-order:stroke;stroke:#ffffff;stroke-width:5px;stroke-linejoin:round}
+.lb{font-size:14px;font-weight:700;fill:#0f172a;paint-order:stroke;stroke:#ffffff;stroke-width:5px;stroke-linejoin:round}
+.box{fill:#ffffff;stroke-width:1.8}
+.bt{font-size:14px;fill:#0f172a;text-anchor:middle}
+.bs{font-size:12px;fill:#475569;text-anchor:middle}
+.ip{font-size:12px;font-weight:700;fill:#1d4ed8}
+.mg{fill:none;stroke:#475569;stroke-width:2}
+.up{fill:none;stroke:#c2410c;stroke-width:5}
+.cap{font-size:12px;fill:#475569;font-style:italic}
+</style>
+</defs>
+<rect width="1260" height="930" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
+<text x="630" y="36" font-size="20" font-weight="700" fill="#0f172a" text-anchor="middle">What the HCX Interconnect (IX) needs, and what for</text>
+<text x="630" y="60" font-size="13" fill="#475569" text-anchor="middle">The same on both sites. Each network profile the IX uses gives it one vNIC and one IP from that profile's pool.</text>
+
+<!-- ===== panel 1: dedicated network per traffic type ===== -->
+<rect x="15" y="80" width="1230" height="410" rx="8" fill="#dbeafe" fill-opacity="0.30" stroke="#3b82f6" stroke-opacity="0.5"/>
+<text x="32" y="106" font-size="16" font-weight="700" fill="#0f172a">A network per traffic type: 4 vNICs, 4 IPs on the IX</text>
+<text x="165" y="128" class="cap" text-anchor="middle">downlinks: the local site</text>
+<text x="1110" y="128" class="cap" text-anchor="middle">uplink: the other site</text>
+
+<!-- lines -->
+<path class="mg" d="M290 167 H556" marker-start="url(#a)" marker-end="url(#a)"/>
+<text class="lb" x="423" y="158" text-anchor="middle">Management</text>
+<text class="lbl" x="423" y="189" text-anchor="middle">control, vCenter, DNS, NTP;</text>
+<text class="lbl" x="423" y="206" text-anchor="middle">Replication NFC (902) always here</text>
+<path class="mg" d="M290 287 H556" marker-start="url(#a)" marker-end="url(#a)"/>
+<text class="lb" x="423" y="278" text-anchor="middle">HCX vMotion</text>
+<text class="lbl" x="423" y="309" text-anchor="middle">vMotion and RAV switchover, 8000</text>
+<path class="mg" d="M290 407 H556" marker-start="url(#a)" marker-end="url(#a)"/>
+<text class="lb" x="423" y="398" text-anchor="middle">Replication</text>
+<text class="lbl" x="423" y="429" text-anchor="middle">Bulk and RAV data, 31031 / 32032</text>
+<path class="up" d="M760 287 H994" marker-start="url(#o)" marker-end="url(#o)"/>
+<text class="lb" x="877" y="276" text-anchor="middle" style="fill:#c2410c">Uplink</text>
+<text class="lbl" x="877" y="312" text-anchor="middle">tunnels to the peer IX,</text>
+<text class="lbl" x="877" y="329" text-anchor="middle">UDP 4500, no DNAT</text>
+
+<!-- local boxes -->
+<rect class="box" x="40" y="135" width="250" height="64" rx="7" stroke="#3b82f6"/>
+<text class="bt" x="165" y="161" font-weight="700">HCX Manager, vCenter</text>
+<text class="bs" x="165" y="180">NTP, DNS, ESX management</text>
+<rect class="box" x="40" y="255" width="250" height="64" rx="7" stroke="#3b82f6"/>
+<text class="bt" x="165" y="281" font-weight="700">ESX hosts</text>
+<text class="bs" x="165" y="300">vMotion VMkernel</text>
+<rect class="box" x="40" y="375" width="250" height="64" rx="7" stroke="#3b82f6"/>
+<text class="bt" x="165" y="401" font-weight="700">ESX hosts</text>
+<text class="bs" x="165" y="420">vSphere Replication VMkernel</text>
+
+<!-- IX -->
+<rect class="box" x="560" y="135" width="200" height="304" rx="9" stroke="#1d4ed8" stroke-width="2.4"/>
+<text class="bt" x="660" y="240" font-weight="700" font-size="17">HCX-IX</text>
+<text class="bs" x="660" y="260">this site</text>
+<rect x="560" y="153" width="96" height="28" rx="4" fill="#eff6ff" stroke="#1d4ed8"/>
+<text class="ip" x="570" y="172">Mgmt IP</text>
+<rect x="560" y="273" width="96" height="28" rx="4" fill="#eff6ff" stroke="#1d4ed8"/>
+<text class="ip" x="570" y="292">vMotion IP</text>
+<rect x="560" y="393" width="110" height="28" rx="4" fill="#eff6ff" stroke="#1d4ed8"/>
+<text class="ip" x="570" y="412">Replication IP</text>
+<rect x="664" y="273" width="96" height="28" rx="4" fill="#fff7ed" stroke="#c2410c"/>
+<text class="ip" x="676" y="292" style="fill:#c2410c">Uplink IP</text>
+
+<!-- peer -->
+<rect class="box" x="998" y="255" width="222" height="64" rx="7" stroke="#22c55e"/>
+<text class="bt" x="1109" y="281" font-weight="700">HCX-IX at the other site</text>
+<text class="bs" x="1109" y="300">its own Uplink IP</text>
+
+<!-- ===== panel 2: configuration 1, the minimum ===== -->
+<rect x="15" y="505" width="1230" height="290" rx="8" fill="#dcfce7" fill-opacity="0.30" stroke="#22c55e" stroke-opacity="0.5"/>
+<text x="32" y="531" font-size="16" font-weight="700" fill="#0f172a">Configuration 1, the minimum: Management, Uplink and Replication share one network, vMotion apart: 2 IPs on the IX</text>
+
+<path class="mg" d="M290 592 H556" marker-start="url(#a)" marker-end="url(#a)"/>
+<text class="lb" x="423" y="583" text-anchor="middle">Management + Replication</text>
+<text class="lbl" x="423" y="614" text-anchor="middle">one network, one vNIC, one IP</text>
+<path class="mg" d="M290 722 H556" marker-start="url(#a)" marker-end="url(#a)"/>
+<text class="lb" x="423" y="713" text-anchor="middle">HCX vMotion</text>
+<text class="lbl" x="423" y="744" text-anchor="middle">own network and IP, 8000</text>
+<path class="up" d="M760 592 H994" marker-start="url(#o)" marker-end="url(#o)"/>
+<text class="lb" x="877" y="581" text-anchor="middle" style="fill:#c2410c">Uplink, same vNIC and IP</text>
+<text class="lbl" x="877" y="617" text-anchor="middle">peer must reach it without NAT</text>
+
+<rect class="box" x="40" y="560" width="250" height="64" rx="7" stroke="#22c55e"/>
+<text class="bt" x="165" y="586" font-weight="700">Management network</text>
+<text class="bs" x="165" y="605">HCX Manager, vCenter, ESX mgmt</text>
+<rect class="box" x="40" y="690" width="250" height="64" rx="7" stroke="#22c55e"/>
+<text class="bt" x="165" y="716" font-weight="700">ESX hosts</text>
+<text class="bs" x="165" y="735">vMotion VMkernel</text>
+
+<rect class="box" x="560" y="560" width="200" height="194" rx="9" stroke="#1d4ed8" stroke-width="2.4"/>
+<text class="bt" x="660" y="665" font-weight="700" font-size="17">HCX-IX</text>
+<rect x="560" y="578" width="200" height="28" rx="4" fill="#eff6ff" stroke="#1d4ed8"/>
+<text class="ip" x="572" y="597">IP 1: Mgmt + Uplink + Repl.</text>
+<rect x="560" y="708" width="96" height="28" rx="4" fill="#eff6ff" stroke="#1d4ed8"/>
+<text class="ip" x="570" y="727">IP 2: vMotion</text>
+
+<rect class="box" x="998" y="560" width="222" height="64" rx="7" stroke="#22c55e"/>
+<text class="bt" x="1109" y="586" font-weight="700">HCX-IX at the other site</text>
+<text class="bs" x="1109" y="605">same layout there</text>
+
+<rect class="box" x="820" y="680" width="230" height="74" rx="7" stroke="#1d4ed8" stroke-dasharray="6 4"/>
+<text class="bt" x="935" y="705" font-weight="700">HCX-NET-EXT (if used)</text>
+<text class="bs" x="935" y="724">Management + Uplink only:</text>
+<text class="bs" x="935" y="742">1 IP on the shared network</text>
+
+<!-- ===== notes ===== -->
+<text x="30" y="826" font-size="13" fill="#0f172a">One IP per appliance in each distinct network profile it uses. Count every IX and NE (NE HA standbys included), per service mesh, on both sites.</text>
+<text x="30" y="848" font-size="13" fill="#0f172a">Replication NFC (902) always leaves from the IX management interface. A dedicated Replication profile only works when the hosts have a vSphere Replication VMkernel.</text>
+<text x="30" y="870" font-size="13" fill="#0f172a">Ranges and subnets of different network profiles must not overlap: the service mesh fails with "LR port creation failed" (KB 446376).</text>
+<text x="30" y="904" font-size="12" fill="#475569">Source: Network Profile Considerations and Concepts, VCF Operations HCX 9.1 (read 2026-12-21); ports from the Ports and Protocols portal, see §3.4.</text>
+</svg>
