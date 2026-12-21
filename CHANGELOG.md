@@ -1,5 +1,23 @@
 # Changelog
 
+## v7.4.6 – 2026-12-21
+- **New page docs/45: NSX overlay after a converge or import (#510).** On
+  9.1 a converge or import leaves the hosts without TEP VMkernel adapters
+  (VLAN or VLAN-backed VPC by design: the 9.1 import page's table and
+  KB 444225; field-verified after a converge on 9.1.x). The page covers
+  whether you need overlay, the preparation (TEP VLAN, MTU, IP pool, uplinks,
+  iBFT vmnics kept out) and the manual route from KB 436531: find the
+  default cluster, create the TEP pool, switch the Transport Node Profile's
+  overlay host switch to *Use IP Pool*, sync SDDC Manager. Also: the
+  converge-time `brownfieldOverlaySpec` (only in the 9.1.2 OpenAPI
+  specification) and `PATCH /v1/domains/{id}/overlay`, deprecated since
+  9.1.0. The KB steps are written for 9.0; the 9.1 click-path and the
+  vSphere Client route are open points, nothing is lab-verified.
+- **docs/44:** §3.4 step 6 and §6 note that the 9.1 converge creates no
+  TEPs, so NSX can't put TEP traffic on the iBFT vmnics until overlay is
+  added by hand (docs/45).
+- README, CLAUDE.md and the site navigation list docs/45.
+
 ## v7.4.5 – 2026-12-21
 - **docs/44: workload domain vCenter placement and the follow-up after a
   converge or import (#509).** §3.4 gains a block before step 1 for an

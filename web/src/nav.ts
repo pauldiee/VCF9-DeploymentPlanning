@@ -159,6 +159,14 @@ export const NAV: NavItem[] = [
     blurb: 'ESX hosts that boot from an iSCSI LUN: the two boot methods ESX 9.1 supports, which route into VCF fits each (bring-up, commissioning, converge), host preparation, the reboot test, and ESX 9 halting on boot-device loss.',
   },
   {
+    slug: '45-overlay-after-converge-and-import',
+    step: 'Build & expand',
+    band: 'Build & expand',
+    label: 'Overlay After Converge/Import',
+    icon: 'network',
+    blurb: 'A converge or import on 9.1 leaves the hosts without NSX TEPs by design: why, whether you need overlay, and adding dedicated TEPs by hand in NSX Manager (TEP pool, Transport Node Profile, SDDC Manager sync), plus the 9.1.2 converge-time spec.',
+  },
+  {
     slug: '23-workload-domain-creation',
     step: 'Build & expand',
     band: 'Build & expand',

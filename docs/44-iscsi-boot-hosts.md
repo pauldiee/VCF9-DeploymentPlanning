@@ -33,7 +33,8 @@ covers that (iSCSI as principal storage is converge/import only).
 > **Broadcom has no page that describes VCF bring-up, commissioning or converge
 > for iSCSI-boot hosts.** The route table in §2 is this repo's reading of the
 > host criteria on those pages, not a stated Broadcom rule. Nothing on this
-> page is **lab- or field-verified** yet.
+> page is **lab- or field-verified** yet, except one point: a converge on
+> 9.1.x creates no NSX TEPs (field-verified 2026-12-21, §3.4 step 6).
 
 ---
 
@@ -286,7 +287,11 @@ management domain's existing VM management port group.
    Which vDS uplinks the converge workflow hands to NSX is **not documented**
    on the pages read for this page (§6): check the converge's NSX step and
    the uplink profile before you confirm, and after the converge run the §4
-   checks once more and reboot one host again.
+   checks once more and reboot one host again. On 9.1 the converge and import
+   create **no TEP VMkernel adapters** (VLAN or VLAN-backed VPC by design;
+   field-verified after a converge on 9.1.x, 2026-12-21). If you add overlay
+   later, you pick the TEP uplinks yourself: keep the iBFT vmnics out, as in
+   [`45-overlay-after-converge-and-import.md`](45-overlay-after-converge-and-import.md).
    The import page also warns: *"Installing the VIBs might require a reboot
    of the ESX hosts."* For an iBFT host every reboot tests the boot path
    again, so when vCenter's compliance check asks for one, do it in a
@@ -393,6 +398,10 @@ rely on the route table in §2.
 - **Which uplinks NSX takes during the converge.** None of the converge pages
   read says which vDS uplinks the workflow assigns to NSX, so whether it can
   pick the iBFT vmnics is open. Check it in the converge wizard (§3.4 step 6).
+  Smaller than it looked: on 9.1 the converge creates no TEPs at all
+  (field-verified 2026-12-21, KB 444225), so TEP traffic can't land on the
+  iBFT vmnics until you add overlay yourself
+  ([`45-overlay-after-converge-and-import.md`](45-overlay-after-converge-and-import.md)).
 - **Lost ESX root passwords on 9.1.** KB 388859 resets them with a Host
   Profile before its script runs; Host Profiles are deprecated in VCF 9 in
   favour of vSphere Configuration Profiles, and this guide advises against
