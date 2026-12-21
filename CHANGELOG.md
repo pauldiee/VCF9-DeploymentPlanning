@@ -1,5 +1,23 @@
 # Changelog
 
+## v7.4.5 – 2026-12-21
+- **docs/44: workload domain vCenter placement and the follow-up after a
+  converge or import (#509).** §3.4 gains a block before step 1 for an
+  import: where the workload domain vCenter runs (`VCF-VCS-REQD-NET-001`:
+  on the VM management network in the management domain; `-SSO-001`: its
+  own SSO domain; vSphere HA only). Step 6 adds the import page's warning
+  that the NSX VIB install can need a host reboot, which for iBFT hosts
+  means one host at a time with the §4 checks. Step 7 lists the follow-up
+  from the 9.1 converge and import pages: ESX root credentials through
+  KB 388859 (password management of converged/imported hosts is otherwise
+  not available in VCF Operations), *Review Passwords*, licence, file-based
+  backup, management VMs left in place, Edge cluster sync after an NSX
+  upgrade (Edge passwords reset), NSX on DVPGs on a 9.1.0.x import. The
+  KB's Host Profile reset for lost root passwords is advised against (Host
+  Profiles are deprecated in VCF 9); which reset 9.1 supports instead is a
+  new open point in §6. Sources
+  read verbatim on 2026-12-21; not lab-verified.
+
 ## v7.4.4 – 2026-12-18
 - **Licence: permission for ITQ (#508).** The README License section adds
   an explicit permission for ITQ's internal documentation site, on top of

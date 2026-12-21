@@ -24,7 +24,12 @@ covers that (iSCSI as principal storage is converge/import only).
 > rules (*Converging Your Existing vSphere Infrastructure*, *Supported and Not
 > Supported Configurations to Converge to VCF*), KB 429205 and William Lam's
 > converge/import post, as recorded in the VCF Upgrade Guide's *Converge and
-> Import* page; §3.4 puts them in order for iBFT and adds no new source.
+> Import* page; §3.4 puts them in order for iBFT. The workload domain vCenter
+> placement before step 1, the reboot note in step 6 and the follow-up in
+> step 7 come from the 9.1 *Import an Existing vCenter to Create a Workload
+> Domain*, *Use Existing vSphere Infrastructure to Create a New VCF Fleet or a
+> New VCF Instance*, *vCenter Model* and *Workload Domain Model* pages (last
+> updated 2026-12-17) and KB 388859, all read verbatim on 2026-12-21.
 > **Broadcom has no page that describes VCF bring-up, commissioning or converge
 > for iSCSI-boot hosts.** The route table in §2 is this repo's reading of the
 > host criteria on those pages, not a stated Broadcom rule. Nothing on this
@@ -215,11 +220,32 @@ memory, so a wrong network change only shows on the next boot.
 ### 3.4 Software iSCSI with iBFT: the converge, step by step
 
 The order for an existing vSphere cluster on iBFT boot that becomes a VCF
-management domain (converge) or workload domain (import). Steps 1, 2 and 5
+management domain (converge) or workload domain (import). Steps 1, 2, 5 and 7
 apply to every converge; steps 3, 4 and 6 are where iBFT boot changes things.
 The general converge and import background (versions per target build, the
 import wizard) is in the
 [VCF Upgrade Guide, *Converge and Import*](https://docs.hollebollevsan.nl/docs/22-converge-and-import-existing-infrastructure/).
+
+**Import only, before step 1: where the workload domain vCenter goes.** If
+you build the vCenter for the iBFT cluster yourself before the import, decide
+where its VM runs. The import page supports both a cluster that the vCenter
+manages itself and *"the default cluster in the management domain"*
+([Import an Existing vCenter to Create a Workload Domain](https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/building-your-private-cloud-infrastructure/working-with-workload-domains/import-an-existing-vcenter-to-create-a-workload-domain.html)).
+The 9.1 design library makes the second one a requirement
+([vCenter Model](https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/design/design-library/vsphere-detailed-design/vcenter-design.html)):
+
+| ID | What it says |
+| -- | ------------ |
+| `VCF-VCS-REQD-NET-001` | *"Place all workload domain vCenter appliances on the VM management network in the management domain."* |
+| `VCF-VCS-REQD-SSO-001` | Every vCenter in the VCF Instance gets its own vCenter Single Sign-On domain; sharing one is not supported. So: a new SSO domain name, no Enhanced Linked Mode with the management vCenter. |
+| `VCF-VCS-RCMD-CFG-003` / `-004` | Protect the vCenter with vSphere HA only (vCenter HA and vSphere FT are not supported in VCF), restart priority high. |
+
+The [Workload Domain Model](https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/design/design-library/workload-domain-deployment-models/workload-domain-deployment-model.html)
+says the same about SSO (*Dedicated*). Size the management domain's default
+cluster, and its HA capacity, for every workload domain vCenter it will hold.
+The import page lists *"vCenter instance connected to a custom distributed
+port group"* as not supported without defining "custom"; put the VM on the
+management domain's existing VM management port group.
 
 1. **Bring vCenter and ESX to the target release first.** The VCF Installer
    doesn't upgrade them for you, and the oldest component sets the version
@@ -261,13 +287,52 @@ import wizard) is in the
    on the pages read for this page (§6): check the converge's NSX step and
    the uplink profile before you confirm, and after the converge run the §4
    checks once more and reboot one host again.
-7. **After the converge:** don't commission new hosts into this cluster.
-   Build them with the same boot layout and add them in the vSphere Client
-   (§2; *"Adding hosts to converged clusters without the use of the vSphere
-   Client"* is listed as not available). For a cluster that also uses
-   software iSCSI for its datastores,
-   [`25-cluster-expansion.md` §5.6](25-cluster-expansion.md#56-walk-through-adding-a-software-iscsi-host-start-to-finish)
-   is the step-by-step for that.
+   The import page also warns: *"Installing the VIBs might require a reboot
+   of the ESX hosts."* For an iBFT host every reboot tests the boot path
+   again, so when vCenter's compliance check asks for one, do it in a
+   maintenance window, one host at a time, with the §4 checks after each.
+7. **After the converge or import.** The converge deployment page
+   ([Use Existing vSphere Infrastructure to Create a New VCF Fleet or a New VCF Instance](https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/deployment/converging-your-existing-vsphere-infrastructure-to-a-vcf-or-vvf-platform-/use-existing-vsphere-infrastructure-to-create-a-new-vcf-fleet-or-a-new-vcf-instance-using-the-deployment-wizard.html)),
+   the converge rules page and the import page list these follow-ups:
+   - **ESX root credentials.** Both the converge and the import page list
+     *"Password Management of imported ESX hosts via the Password Management
+     Console of VCF Operations"* as not available, and point to
+     [KB 388859](https://knowledge.broadcom.com/external/article/388859): *"The
+     VCF Import Tool does not capture the ESXi root credentials during import
+     or convert operations."* The KB (VCF 5.x, 9.0.x and 9.1.x) has you take a
+     snapshot of the SDDC Manager VM, log in over SSH as `vcf`, `su` to root,
+     copy its attached `addEsxiRoot.py` to `/home/vcf/` and run
+     `python addEsxiRoot.py`. If the root passwords are lost, the KB resets them
+     with a Host Profile first. This guide advises against that route: Host
+     Profiles are deprecated in VCF 9, where vSphere Configuration Profiles
+     replace them. Which reset Broadcom supports on 9.1 instead is open (§6);
+     make sure the root passwords are known before you start the converge.
+   - **Passwords of the converge itself** (converge only): click *Review
+     Passwords* in the VCF Installer and store them. The JSON specification you
+     can download *"does not include passwords"*.
+   - **Licence** the environment (register VCF Operations and the License
+     Server with the VCF Business Services Console).
+   - **File-based backup** for SDDC Manager and the other management
+     components.
+   - **Leave the management VMs where they are.** Moving the VCF management
+     services or VCF Automation VMs to another resource pool or folder makes
+     later patching, deployment and scale-out fail.
+   - **NSX Edge cluster sync** (converge with an NSX older than 9.0): it can't
+     be activated during the converge. After upgrading NSX to 9.1 or later, use
+     *Enable Edge cluster sync and import NSX Edge node VMs* in VCF Operations.
+     The import page says the Edge node passwords are reset when they are taken
+     in; retrieve the new ones from SDDC Manager.
+   - **NSX on DVPGs** (import on 9.1.0.x only): the import turns on NSX, and
+     with it the Distributed Firewall with allow-all default rules, on every
+     DVPG of the imported cluster. From 9.1.1 it no longer does. Turn it off
+     afterwards if you don't want it.
+   - **New hosts:** don't commission them into this cluster. Build them with
+     the same boot layout and add them in the vSphere Client (§2; *"Adding
+     hosts to converged clusters without the use of the vSphere Client"* is
+     listed as not available). For a cluster that also uses software iSCSI for
+     its datastores,
+     [`25-cluster-expansion.md` §5.6](25-cluster-expansion.md#56-walk-through-adding-a-software-iscsi-host-start-to-finish)
+     is the step-by-step for that.
 
 ---
 
@@ -328,6 +393,11 @@ rely on the route table in §2.
 - **Which uplinks NSX takes during the converge.** None of the converge pages
   read says which vDS uplinks the workflow assigns to NSX, so whether it can
   pick the iBFT vmnics is open. Check it in the converge wizard (§3.4 step 6).
+- **Lost ESX root passwords on 9.1.** KB 388859 resets them with a Host
+  Profile before its script runs; Host Profiles are deprecated in VCF 9 in
+  favour of vSphere Configuration Profiles, and this guide advises against
+  the Host Profile route. No source read for this page says which reset
+  Broadcom supports on 9.1 instead (§3.4 step 7).
 - **What the validation says about an iBFT host.** Three KBs (read verbatim on
   2026-12-07, signed in) show how the Installer and commissioning react to
   extra standard-switch configuration. None of them mentions iSCSI boot, so
@@ -373,6 +443,11 @@ rely on the route table in §2.
 - [Commission ESX Hosts](https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/building-your-private-cloud-infrastructure/host-management/commission-hosts.html) — VCF 9.1, host NIC criteria
 - [Supported and Not Supported Configurations to Converge to VCF](https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/deployment/converging-your-existing-vsphere-infrastructure-to-a-vcf-or-vvf-platform-/supported-and-not-supported-configurations.html) — VCF 9.1, network rules and entry rules for converge, upgrade rule after converge
 - [Converging Your Existing vSphere Infrastructure to a VCF or VVF Platform](https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/deployment/converging-your-existing-vsphere-infrastructure-to-a-vcf-or-vvf-platform-.html) — VCF 9.1, earliest component sets the version
+- [Use Existing vSphere Infrastructure to Create a New VCF Fleet or a New VCF Instance](https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/deployment/converging-your-existing-vsphere-infrastructure-to-a-vcf-or-vvf-platform-/use-existing-vsphere-infrastructure-to-create-a-new-vcf-fleet-or-a-new-vcf-instance-using-the-deployment-wizard.html) — VCF 9.1, the converge wizard and what to do after it
+- [Import an Existing vCenter to Create a Workload Domain](https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/building-your-private-cloud-infrastructure/working-with-workload-domains/import-an-existing-vcenter-to-create-a-workload-domain.html) — VCF 9.1, supported vCenter placement, VIB reboots, functions not available on imported clusters
+- [vCenter Model](https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/design/design-library/vsphere-detailed-design/vcenter-design.html) — VCF 9.1 design library, `VCF-VCS-REQD-NET-001` / `-SSO-001`
+- [Workload Domain Model](https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/design/design-library/workload-domain-deployment-models/workload-domain-deployment-model.html) — VCF 9.1 design library, dedicated SSO domain
+- [KB 388859 — Add missing ESXi root credentials into SDDC Manager](https://knowledge.broadcom.com/external/article/388859)
 - [KB 429205 — Overriding version of NSX Manager while converging or importing an existing vCenter instance with new NSX Manager deployment](https://knowledge.broadcom.com/external/article/429205)
 - [William Lam — VCF 9.1: Understanding VCF Converge & Import Scenarios for vCenter Server Without NSX](https://williamlam.com/2026/08/vcf-9-1-understanding-vcf-converge-import-scenarios-for-vcenter-server-without-nsx.html)
 - [VCF Upgrade Guide — Converge and Import](https://docs.hollebollevsan.nl/docs/22-converge-and-import-existing-infrastructure/) — versions per target build, the import wizard, the NSX trap
