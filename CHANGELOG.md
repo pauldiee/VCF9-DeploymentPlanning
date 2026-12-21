@@ -1,5 +1,15 @@
 # Changelog
 
+## v7.4.7 – 2026-12-21
+- **VMSA page: VMSA-2026-0012.1 (#511).** Broadcom revised the advisory on
+  18 Dec 2026 to add vCenter 9.0.2.0400 as the fixed version for vCenter
+  9.0.x; the page showed it as patch pending. Revision, updated date, the
+  vCenter 9.0 row and the note are updated (the advisory's FAQ still says
+  patch pending for 9.0). VMSA-2026-0013 and the advisory list were re-read
+  the same day: no change, still patch pending with workaround KBs.
+- **docs/45 navigation icon (#510).** The page had no icon: `network` is
+  not a Font Awesome 6.5.2 icon. Now `circle-nodes`.
+
 ## v7.4.6 – 2026-12-21
 - **New page docs/45: NSX overlay after a converge or import (#510).** On
   9.1 a converge or import leaves the hosts without TEP VMkernel adapters

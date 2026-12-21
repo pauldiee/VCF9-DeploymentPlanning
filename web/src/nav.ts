@@ -163,7 +163,7 @@ export const NAV: NavItem[] = [
     step: 'Build & expand',
     band: 'Build & expand',
     label: 'Overlay After Converge/Import',
-    icon: 'network',
+    icon: 'circle-nodes',
     blurb: 'A converge or import on 9.1 leaves the hosts without NSX TEPs by design: why, whether you need overlay, and adding dedicated TEPs by hand in NSX Manager (TEP pool, Transport Node Profile, SDDC Manager sync), plus the 9.1.2 converge-time spec.',
   },
   {

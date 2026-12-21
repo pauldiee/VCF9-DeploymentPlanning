@@ -1,6 +1,6 @@
 {
   "_comment": "Broadcom security advisories (VMSA) that affect VCF / VVF 9.x, from VCF 9.1 GA (12 May 2026) on. Maintained by hand (#489): each row is copied from the advisory's own Response Matrix, VCF/VVF 9.x rows only (vSphere 8, VCF 5.x and Telco rows are left out). `line` is the release line the row applies to ('9.1', '9.0', '9.x' for both, null for a product on its own version scheme such as Avi or HCX). `fixed` is null while Broadcom lists 'Patch pending'. `checked` is the date the advisory text was last read.",
-  "_checked": "2026-12-18",
+  "_checked": "2026-12-21",
   "_listUrl": "https://support.broadcom.com/web/ecx/security-advisory?segment=VC",
   "_excluded": [
     { "id": "VMSA-2026-0003", "why": "VMware Fusion only" },
@@ -18,7 +18,7 @@
       "cvss": "8.8-9.9",
       "url": "https://support.broadcom.com/web/ecx/support-content-notification/-/external/content/SecurityAdvisories/0/40167",
       "faq": null,
-      "checked": "2026-12-18",
+      "checked": "2026-12-21",
       "note": "No patch yet; Broadcom gives a workaround KB per product. A Supervisor can be enabled as part of other VCF components, such as VCF Automation organizations: Broadcom asks VCF Automation customers to check for one even if they never deployed a Supervisor themselves. On Supervisor Kubernetes 1.32 or 1.33, Broadcom advises upgrading to at least 1.34 for the coming patches, or applying KB467719. The matrix has no separate 9.0 Supervisor row.",
       "rows": [
         { "component": "vSphere Supervisor", "line": "9.1", "applies": "9.1.x", "cves": ["CVE-2026-126533"], "cvss": "9.9", "severity": "Critical", "fixed": null, "workaround": "KB467719" },
@@ -28,21 +28,21 @@
     },
     {
       "id": "VMSA-2026-0012",
-      "revision": "VMSA-2026-0012",
+      "revision": "VMSA-2026-0012.1",
       "title": "VMware ESX, vCenter, Workstation, Fusion, and Remote Console updates address multiple vulnerabilities",
       "published": "2026-12-17",
-      "updated": "2026-12-17",
+      "updated": "2026-12-18",
       "severity": "Critical",
       "cvss": "4.4-9.3",
       "url": "https://support.broadcom.com/web/ecx/support-content-notification/-/external/content/SecurityAdvisories/0/39937",
       "faq": "https://brcm.tech/vmsa-2026-0012-qna",
-      "checked": "2026-12-18",
-      "note": "ESX: fixed in the same builds VMSA-2026-0011 already required (ESX 9.1.2.0 GA, 9.0.2.0200); the SVGA issue needs a VM with 3D graphics acceleration. vCenter 9.1.x is fixed in the new patch 9.1.2.0100 only, with no 9.1.1.x build; vCenter 9.0 is still patch pending. The vCenter SMB issue needs write access to the file-based backup repository.",
+      "checked": "2026-12-21",
+      "note": "ESX: fixed in the same builds VMSA-2026-0011 already required (ESX 9.1.2.0 GA, 9.0.2.0200); the SVGA issue needs a VM with 3D graphics acceleration. vCenter 9.1.x is fixed in the new patch 9.1.2.0100 only, with no 9.1.1.x build; vCenter 9.0 is fixed in 9.0.2.0400, added in revision 0012.1 on 18 Dec (the FAQ still says patch pending for 9.0; the advisory is the source of truth). The vCenter SMB issue needs write access to the file-based backup repository.",
       "rows": [
         { "component": "ESX", "line": "9.1", "applies": "9.1.x.x", "cves": ["CVE-2026-149556"], "cvss": "9.3", "severity": "Critical", "fixed": "ESXi-9.1.2.0-25946735", "workaround": null },
         { "component": "ESX", "line": "9.0", "applies": "9.0.x.x", "cves": ["CVE-2026-149556"], "cvss": "9.3", "severity": "Critical", "fixed": "ESXi-9.0.2.0200-25953133", "workaround": null },
         { "component": "vCenter", "line": "9.1", "applies": "9.1.x.x", "cves": ["CVE-2026-149565", "CVE-2026-149566", "CVE-2026-149567"], "cvss": "8.8", "severity": "Important", "fixed": "9.1.2.0100", "workaround": null },
-        { "component": "vCenter", "line": "9.0", "applies": "9.0.x.x", "cves": ["CVE-2026-149565", "CVE-2026-149566", "CVE-2026-149567"], "cvss": "8.8", "severity": "Important", "fixed": null, "workaround": null },
+        { "component": "vCenter", "line": "9.0", "applies": "9.0.x.x", "cves": ["CVE-2026-149565", "CVE-2026-149566", "CVE-2026-149567"], "cvss": "8.8", "severity": "Important", "fixed": "9.0.2.0400", "workaround": null },
         { "component": "VMware Remote Console", "line": null, "applies": "13.x", "cves": ["CVE-2026-149568"], "cvss": "8.8", "severity": "Important", "fixed": "13.1.2", "workaround": null }
       ]
     },
