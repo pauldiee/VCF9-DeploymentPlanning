@@ -168,6 +168,12 @@ Before committing any doc change:
    before it: on the site that gives the table a band in the diagram's line
    colour (orange / slate, `rehypeWrapTables` + `site.css`); GitHub and GitLab
    hide the comment (#478).
+8. **Nav icons (#510)** — `icon` in `web/src/nav.ts` becomes
+   `fa-solid fa-<icon>`, loaded from the Font Awesome **6.5.2** CSS
+   (`BaseLayout.astro`). Use a name that exists in that version; an unknown
+   name renders no icon and the build does not fail (`network` did that for
+   docs/45). Check against the 6.5.2 CSS (`.fa-<name>` in `all.min.css`) or
+   reuse an icon already in `nav.ts`.
 
 If/when scripts get added under `tools/`, also follow the script-side pre-commit checklist from VCFHealthCheck (`.NOTES Version` + `$scriptVersion` + README table version bumped together; max 10 values on every version component).
 

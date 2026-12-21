@@ -1,5 +1,10 @@
 # Changelog
 
+## v7.4.8 – 2026-12-21
+- **CLAUDE.md: nav icon check (#510).** The pre-commit checklist gains
+  item 8: an `icon` in `web/src/nav.ts` must exist in Font Awesome 6.5.2,
+  because an unknown name renders no icon and the build doesn't catch it.
+
 ## v7.4.7 – 2026-12-21
 - **VMSA page: VMSA-2026-0012.1 (#511).** Broadcom revised the advisory on
   18 Dec 2026 to add vCenter 9.0.2.0400 as the fixed version for vCenter
