@@ -13,9 +13,10 @@ NSX Manager.
 > page (last updated 2026-12-17), KB 444225 and KB 436531 (both written for
 > VCF 9.0, read signed in), and the SDDC Manager and VCF Installer OpenAPI
 > specifications 9.0.0.0, 9.1.0.0, 9.1.1.0 and 9.1.2.0. The manual steps in §4
-> start from KB 436531, written for 9.0. **On 9.1.x, §4 Parts 2 to 5 are
-> Field-verified (2026-12-23)** on one imported workload domain cluster
-> without workloads or VPCs: the hosts got their TEP VMkernel adapters
+> start from KB 436531, written for 9.0. **On 9.1.2, §4 Parts 2 to 5 are
+> Field-verified (2026-12-23)** in a proof of concept, not in
+> production, on one imported workload domain cluster without workloads or
+> VPCs: the hosts got their TEP VMkernel adapters
 > (`vmk10`, `vmk11`). Not covered by that run: a cluster with workloads, the
 > SDDC Manager sync (Part 6) and a converged management domain. The open
 > points are in §7.
@@ -210,7 +211,7 @@ accident.
 | TEP-to-TEP with the full MTU | `vmkping ++netstack=vxlan -d -s <MTU minus 28> <TEP of another host>` | Replies without fragmentation |
 | iBFT boot path untouched (iBFT hosts) | `esxcli iscsi networkportal list` ([`44-iscsi-boot-hosts.md`](44-iscsi-boot-hosts.md) §4) | Boot VMkernel adapter still on its own port group and vmnics |
 
-`vmk10` and `vmk11` were seen on the hosts in the field run (2026-12-23). The
+`vmk10` and `vmk11` were seen on the hosts in the field run (9.1.2, 2026-12-23). The
 `vmkping` and iBFT checks were **not run on a 9.1 host for this page**.
 
 ## 6. The other routes, and why this page doesn't use them
@@ -233,7 +234,7 @@ accident.
 ## 7. Open points
 
 - **The 9.1 click-path.** KB 436531 and KB 444225 are written for 9.0. The
-  route in §4 worked on 9.1.x, but not every label was compared with the 9.1
+  route in §4 worked on 9.1.2, but not every label was compared with the 9.1
   UI, and the 9.1 version of the NSX *Adding a Transport Node Profile* page was not found.
 - **The vSphere Client route.** The deprecation note says *"Use vCenter or
   NSX"*; which vSphere Client 9.1 workflow adds TEPs to a VLAN-backed cluster

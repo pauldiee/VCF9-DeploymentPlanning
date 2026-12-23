@@ -1,5 +1,10 @@
 # Changelog
 
+## v7.5.3 – 2026-12-23
+- **docs/45: the field run was on VCF 9.1.2 (#510).** The evidence label, the
+  checks and the open points name the version instead of 9.1.x, and the label
+  says it was a proof of concept, not production.
+
 ## v7.5.2 – 2026-12-23
 - **docs/45: field-verified on 9.1.x, with two corrections (#510).** New
   Part 4: an imported cluster is in a VLAN-backed VPC network span, and NSX
