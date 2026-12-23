@@ -57,13 +57,14 @@ VLAN, an IP range and a larger MTU on the physical network.
 | ---- | ------ |
 | **TEP VLAN** | A VLAN for host TEP traffic, trunked on the physical switch ports of the vDS uplinks that will carry it. Example: VLAN `1644`, `10.11.44.0/24`. |
 | **MTU** | The import page: *"If you are importing a vCenter without NSX and do not have TEP traffic configured for the ESX hosts, you do not need to change the default MTU size of 1500."* With TEPs you do: set the overlay MTU from the network plan ([`01-network-dns-plan.md`](01-network-dns-plan.md)) end to end, vDS and physical switches. |
-| **IP addresses** | An NSX IP address pool for the TEPs (KB 436531 uses a pool). One address per TEP, and a host gets one TEP per active uplink in the TEP teaming; size the range for the hosts you will add later too. |
-| **Uplinks** | Which vmnics carry TEP traffic. On hosts that **boot over software iSCSI with iBFT**, the iBFT vmnics must stay out of the TEP teaming: see [`44-iscsi-boot-hosts.md`](44-iscsi-boot-hosts.md) §3.3. |
+| **IP addresses** | An NSX IP address pool for the TEPs (KB 436531 uses a pool). One address per TEP, and a host gets one TEP per active uplink in the TEP teaming; size the range for the hosts you will add later too. You can create the pool in NSX Manager in advance (§4 Part 2). |
+| **vDS and uplinks** | With more than one vDS: which vDS gets the TEPs. The overlay transport zone must be on that switch (§4 Part 4). Then which of its vmnics carry TEP traffic. On hosts that **boot over software iSCSI with iBFT**, the iBFT vmnics must stay out of the TEP teaming: see [`44-iscsi-boot-hosts.md`](44-iscsi-boot-hosts.md) §3.3. |
 | **Snapshot / backup** | A current SDDC Manager backup or snapshot and an NSX Manager backup before you change the Transport Node Profile. |
 
 ## 4. Add dedicated TEPs by hand (NSX Manager)
 
-These are the four parts of **KB 436531** (VCF 9.0: *"Missing TEP VMkernel
+These are the four parts of **KB 436531**, plus one for the TEP VLAN (Part 3)
+(VCF 9.0: *"Missing TEP VMkernel
 ports on ESXi hosts after importing vCenter environment to VCF 9 and
 configuring NSX"*). Its cause explains the order: *"The imported clusters
 require the default cluster to be configured with dedicated TEPs to act as a
@@ -80,34 +81,63 @@ root, and run per cluster:
 The cluster with `is_default` = `t` is the default cluster.
 
 **Part 2: create the TEP IP pool.** NSX Manager → *Networking* → *IP Address
-Pools* → add a pool with the TEP range from §3.
+Pools* → add a pool with the TEP range from §3. You can do this well ahead of
+the change: a pool does nothing until a host switch uses it.
 
-**Part 3: edit the Transport Node Profile of the default cluster.**
+**Part 3: set the TEP VLAN in the uplink profile.** NSX takes the TEP VLAN
+from the uplink profile of the host switch. You can't fill it in on the
+Transport Node Profile, so do this first. (This part is this guide's addition;
+KB 436531 doesn't mention the uplink profile.)
 
-1. *System* → *Fabric* → *Hosts* → *Clusters*: note the profile in the
-   *Applied Profile* column of the default cluster.
-2. On the *Transport Node Profile* tab, edit that profile and open the host
-   switch (the number under *Host Switch*).
-3. Edit the host switch that belongs to an **Overlay** transport zone. Check
-   in *System* → *Fabric* → *Transport Zones* that this overlay transport zone
-   carries the tags *"VCF"* with scope *"vcf-orchestration"* and *"VCF"* with
-   scope *"Created by"*.
-4. If *IPv4 Assignment* is *Use VMkernel Adapter*, change it to **Use IP
-   Pool** and select the pool from Part 2.
-5. Before you save, set the TEP VLAN. NSX takes it from the **uplink
-   profile** of this host switch, not from the Transport Node Profile itself:
-   *System* → *Fabric* → *Profiles* → *Uplink Profiles*, edit the profile the
-   host switch already uses and fill in **Transport VLAN** with the TEP VLAN
-   from §3. Check its teaming too: the uplinks from §3, never the iBFT
-   vmnics. The VLAN applies to every transport node that uses this profile,
-   so check first that no NSX Edge uses it (*System* → *Fabric* → *Nodes* →
-   *Edge Transport Nodes*). (This step is this guide's addition; KB 436531
-   doesn't mention the uplink profile.)
+1. Find the Transport Node Profile: *System* → *Fabric* → *Hosts* →
+   *Clusters*, the *Applied Profile* column of the default cluster.
+2. Find the uplink profile: on the *Transport Node Profile* tab, edit that
+   profile and open its host switches (the number under *Host Switch*). Edit
+   the host switch of the **vDS that will carry the TEPs** and note the name
+   in the *Uplink Profile* field. With more than one vDS, each host switch has
+   its own *Uplink Profile* field, so make sure you read the right one.
+   Cancel without saving.
+3. Check who else uses that uplink profile: the VLAN applies to every
+   transport node that does. No NSX Edge may use it (*System* → *Fabric* →
+   *Nodes* → *Edge Transport Nodes*), and neither may a host switch that needs
+   another TEP VLAN.
+4. Go to *System* → *Fabric* → *Profiles* → *Uplink Profiles*, select the
+   profile with that name and click *Edit*.
+5. Fill in **Transport VLAN** with the TEP VLAN from §3. It *"tags overlay
+   traffic only"* (TechDocs, *Create an Uplink Profile*).
+6. Check the teaming: the active uplinks from §3, never the iBFT vmnics. On
+   one of NSX's pre-created default profiles the VLAN is the only field you
+   can change; if the teaming is wrong there, you need another profile.
+7. Save.
+
+**Part 4: edit the Transport Node Profile of the default cluster.**
+
+1. Edit the Transport Node Profile from Part 3 again and open its host
+   switches.
+2. **Check that the overlay transport zone is on the right switch.** The TEPs
+   are created on the host switch that has the **Overlay** transport zone, so
+   with more than one vDS it has to be on the vDS whose uplinks carry the TEP
+   VLAN. If it's on another host switch, remove it there and add it under
+   *Transport Zones* on the right one; leave the VLAN transport zones where
+   they are. A host switch takes one overlay transport zone at most. Do this
+   before anything uses overlay on this cluster: moving the zone also moves
+   the overlay traffic to the other vDS.
+3. Check in *System* → *Fabric* → *Transport Zones* that this overlay
+   transport zone carries the tags *"VCF"* with scope *"vcf-orchestration"*
+   and *"VCF"* with scope *"Created by"*.
+4. On that host switch, if *IPv4 Assignment* is *Use VMkernel Adapter*, change
+   it to **Use IP Pool** and select the pool from Part 2.
+5. Check that *Uplink Profile* is the profile from Part 3 and that *Teaming
+   Policy Uplink Mapping* maps its uplinks to the right vDS uplinks.
 6. *Add* → *Apply* → *Save*. The KB: this *"creates the TEP VMkernel ports on
-   each ESXi host in the default cluster."*
+   each ESXi host in the default cluster."* NSX does this by itself after the
+   save; run the checks in §5 now, before Part 5.
 
-**Part 4: synchronise SDDC Manager.** The KB: *"Perform an Inventory Sync on
-the SDDC Manager."* After the sync SDDC Manager offers to configure NSX
+**Part 5: synchronise SDDC Manager (not needed for the TEPs).** The TEPs exist
+after Part 4. This sync is for SDDC Manager: the KB ends with *"Perform an
+Inventory Sync on the SDDC Manager"*, so that it can use the default cluster as
+the template for the other clusters. What SDDC Manager 9.1 misses if you skip
+it, for example with only one cluster, is an open point (§7). After the sync SDDC Manager offers to configure NSX
 overlay networking for the other clusters. Through the API that sync is
 `POST /v1/domains/{domainId}/synchronizations` (present in the 9.1.2
 specification). Its description also says that during a sync *"Every vSphere
@@ -120,7 +150,7 @@ accident.
 | Check | Where | Expect |
 | ----- | ----- | ------ |
 | Host preparation | NSX Manager → *System* → *Fabric* → *Hosts* | Every host of the cluster *Success*, in the overlay and the VLAN transport zone |
-| TEP VMkernel adapters | `esxcli network ip interface list` on a host | New TEP adapters with addresses from the pool |
+| TEP VMkernel adapters | `esxcli network ip interface list` on a host; `esxcli network ip interface ipv4 get` for the addresses | New TEP adapters on the intended vDS, with addresses from the pool |
 | TEP-to-TEP with the full MTU | `vmkping ++netstack=vxlan -d -s <MTU minus 28> <TEP of another host>` | Replies without fragmentation |
 | iBFT boot path untouched (iBFT hosts) | `esxcli iscsi networkportal list` ([`44-iscsi-boot-hosts.md`](44-iscsi-boot-hosts.md) §4) | Boot VMkernel adapter still on its own port group and vmnics |
 
@@ -154,7 +184,9 @@ The `esxcli` and `vmkping` lines are standard commands; their output was
   was not read for this page.
 - **Clusters after the default cluster.** Where SDDC Manager or VCF
   Operations 9.1 offers the overlay configuration for the other clusters after
-  the sync (Part 4) is not documented on the pages read.
+  the sync (Part 5) is not documented on the pages read.
+- **Skipping the sync.** Whether SDDC Manager 9.1 needs the sync (Part 5) when
+  there are no other clusters to configure is not documented on the pages read.
 - **Not tested.** Nothing in §4 and §5 has been run on 9.1 for this page.
   Try it in a lab first.
 
@@ -165,5 +197,7 @@ The `esxcli` and `vmkping` lines are standard commands; their output was
 - [Import an Existing vCenter to Create a Workload Domain](https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/building-your-private-cloud-infrastructure/working-with-workload-domains/import-an-existing-vcenter-to-create-a-workload-domain.html) — VCF 9.1, NSX configuration per version combination, MTU note, `BrownfieldOverlaySpec`
 - [KB 444225 — TEPs are not assigned to the ESXi host during a brownfield deployment](https://knowledge.broadcom.com/external/article/444225)
 - [KB 436531 — Missing TEP VMkernel ports on ESXi hosts after importing vCenter environment to VCF 9 and configuring NSX](https://knowledge.broadcom.com/external/article/436531)
+- [Create an Uplink Profile](https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-0/advanced-network-management/administration-guide/transport-zones-and-transport-nodes/configuring-profiles/create-an-uplink-profile.html) — VCF 9.0, last updated 2026-12-18, read 2026-12-23: Transport VLAN, what you can edit on a default profile
+- [Adding a Transport Node Profile](https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-0/advanced-network-management/administration-guide/transport-zones-and-transport-nodes/add-a-transport-node-profile.html) — VCF 9.0, last updated 2026-12-18, read 2026-12-23: one overlay transport zone per host switch, uplink profile and uplink mapping per host switch
 - [VCF API specification](https://developer.broadcom.com/sdks/vcf-api-specification/latest) — SDDC Manager and VCF Installer OpenAPI 9.0.0.0 to 9.1.2.0: `BrownfieldOverlaySpec`, `PATCH /v1/domains/{id}/overlay`, `POST /v1/domains/{domainId}/synchronizations`
 - Related pages: [`44-iscsi-boot-hosts.md`](44-iscsi-boot-hosts.md), [`01-network-dns-plan.md`](01-network-dns-plan.md)

@@ -1,5 +1,15 @@
 # Changelog
 
+## v7.5.1 – 2026-12-23
+- **docs/45: more than one vDS, and the uplink profile step by step (#510).**
+  The TEP VLAN is now its own part (Part 3), before the Transport Node
+  Profile: how to find which uplink profile the host switch uses, where to
+  edit it, and what to check first. Part 4 (was 3) says the overlay transport
+  zone must be on the host switch of the vDS that will carry the TEPs, and
+  how to move it. The TEP IP pool can be created in advance. The sync is now
+  Part 5, marked as not needed for the TEPs: NSX creates those itself when the
+  Transport Node Profile is saved. Two VCF 9.0 TechDocs pages added as sources (read 2026-12-23).
+
 ## v7.5.0 – 2026-12-21
 - **docs/45: where the host TEP VLAN is set (#513).** Part 3 step 5 now
   says the VLAN lives in the **Transport VLAN** field of the uplink profile
