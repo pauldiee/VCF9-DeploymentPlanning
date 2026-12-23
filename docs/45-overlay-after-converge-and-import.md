@@ -12,9 +12,13 @@ NSX Manager.
 > 2026-12-21: the 9.1 *Import an Existing vCenter to Create a Workload Domain*
 > page (last updated 2026-12-17), KB 444225 and KB 436531 (both written for
 > VCF 9.0, read signed in), and the SDDC Manager and VCF Installer OpenAPI
-> specifications 9.0.0.0, 9.1.0.0, 9.1.1.0 and 9.1.2.0. **The manual steps in
-> §4 are KB 436531's, written for 9.0.** They have not been run on 9.1 for
-> this page (lab or field); the open points are in §7.
+> specifications 9.0.0.0, 9.1.0.0, 9.1.1.0 and 9.1.2.0. The manual steps in §4
+> start from KB 436531, written for 9.0. **On 9.1.x, §4 Parts 2 to 5 are
+> Field-verified (2026-12-23)** on one imported workload domain cluster
+> without workloads or VPCs: the hosts got their TEP VMkernel adapters
+> (`vmk10`, `vmk11`). Not covered by that run: a cluster with workloads, the
+> SDDC Manager sync (Part 6) and a converged management domain. The open
+> points are in §7.
 
 ---
 
@@ -44,6 +48,12 @@ TEP VMkernel adapters.
 
 So on 9.1 no converge or import gives you dedicated TEPs by itself.
 
+The VLAN-backed VPC setup also puts the cluster in a **custom network span**,
+used by a transit gateway. The SDDC Manager 9.1.1 release notes: *"the import
+and sync workflows associate all VLAN-backed VPC clusters under a vCenter with
+the same network span and transit gateway"*. That span has to go before you can
+move the overlay transport zone (§4 Part 4).
+
 ## 2. Do you need overlay at all?
 
 Only if you will use NSX overlay networking on these clusters (overlay
@@ -58,15 +68,16 @@ VLAN, an IP range and a larger MTU on the physical network.
 | **TEP VLAN** | A VLAN for host TEP traffic, trunked on the physical switch ports of the vDS uplinks that will carry it. Example: VLAN `1644`, `10.11.44.0/24`. |
 | **MTU** | The import page: *"If you are importing a vCenter without NSX and do not have TEP traffic configured for the ESX hosts, you do not need to change the default MTU size of 1500."* With TEPs you do: set the overlay MTU from the network plan ([`01-network-dns-plan.md`](01-network-dns-plan.md)) end to end, vDS and physical switches. |
 | **IP addresses** | An NSX IP address pool for the TEPs (KB 436531 uses a pool). One address per TEP, and a host gets one TEP per active uplink in the TEP teaming; size the range for the hosts you will add later too. You can create the pool in NSX Manager in advance (§4 Part 2). |
-| **vDS and uplinks** | With more than one vDS: which vDS gets the TEPs. The overlay transport zone must be on that switch (§4 Part 4). Then which of its vmnics carry TEP traffic. On hosts that **boot over software iSCSI with iBFT**, the iBFT vmnics must stay out of the TEP teaming: see [`44-iscsi-boot-hosts.md`](44-iscsi-boot-hosts.md) §3.3. |
+| **vDS and uplinks** | With more than one vDS: which vDS gets the TEPs. The overlay transport zone must be on that switch (§4 Part 5). Then which of its vmnics carry TEP traffic. On hosts that **boot over software iSCSI with iBFT**, the iBFT vmnics must stay out of the TEP teaming: see [`44-iscsi-boot-hosts.md`](44-iscsi-boot-hosts.md) §3.3. |
 | **Snapshot / backup** | A current SDDC Manager backup or snapshot and an NSX Manager backup before you change the Transport Node Profile. |
+| **Maintenance window** | Do this while the cluster has no workloads. Changing the network span can make NSX prepare the hosts again; KB 454415 says so for adding one: *"Expect downtime for the hosts during this process."* |
 
 ## 4. Add dedicated TEPs by hand (NSX Manager)
 
-These are the four parts of **KB 436531**, plus one for the TEP VLAN (Part 3)
-(VCF 9.0: *"Missing TEP VMkernel
+These are the four parts of **KB 436531**, plus two of this guide's own: the
+TEP VLAN (Part 3) and the network span (Part 4). The KB (VCF 9.0: *"Missing TEP VMkernel
 ports on ESXi hosts after importing vCenter environment to VCF 9 and
-configuring NSX"*). Its cause explains the order: *"The imported clusters
+configuring NSX"*) explains the order in its cause: *"The imported clusters
 require the default cluster to be configured with dedicated TEPs to act as a
 template for subsequent clusters."* After a converge the default cluster is
 the management cluster.
@@ -110,18 +121,60 @@ KB 436531 doesn't mention the uplink profile.)
    can change; if the teaming is wrong there, you need another profile.
 7. Save.
 
-**Part 4: edit the Transport Node Profile of the default cluster.**
+**Part 4: take the cluster out of the VLAN-backed VPC span.** While the cluster
+is in a custom network span, NSX refuses to take the overlay transport zone off
+a host switch:
 
-1. Edit the Transport Node Profile from Part 3 again and open its host
-   switches.
-2. **Check that the overlay transport zone is on the right switch.** The TEPs
-   are created on the host switch that has the **Overlay** transport zone, so
-   with more than one vDS it has to be on the vDS whose uplinks carry the TEP
-   VLAN. If it's on another host switch, remove it there and add it under
-   *Transport Zones* on the right one; leave the VLAN transport zones where
-   they are. A host switch takes one overlay transport zone at most. Do this
-   before anything uses overlay on this cluster: moving the zone also moves
-   the overlay traffic to the other vDS.
+> *VDS configuration cannot be removed from transport node profile '…' when
+> cluster(s) have custom span and/or availability zones configured. (Error
+> code: 640419)*
+
+KB 454531 (VCF 9.1) describes the related error 640418 and calls it *"expected
+behavior"*: the cluster *"must not have any NSX Network Spans or vSphere
+Availability Zones configured"*. No Broadcom procedure for this conversion was
+found; these are the steps that worked in the field.
+
+1. Open *Network Spans* (vSphere Client: *Networking* tab → *Configure* →
+   *Networking* → *Network Spans*). Look for a span labelled **VLAN Backed
+   VPC** with your cluster under *Members*. No such span: go to Part 5.
+2. Click the number under *Where Used* to see which transit gateway uses the
+   span. **Stop if VPCs are attached to that gateway.** The SDDC Manager 9.1.1
+   release notes say a gateway can't go from full stack to VLAN-backed VPC
+   while VPCs are attached; expect the same the other way round. The VPC
+   subnets could also lose their network. That's a design change, not a step
+   in this guide.
+3. Note the settings of the gateway and the span. Then edit the transit gateway
+   and set its span to **Default Span**. *Where Used* of the custom span goes
+   to `0`; the cluster is still listed under *Members*.
+4. **Disassociate** the cluster from the custom span first, then delete the
+   span. Deleting it with the cluster still in it doesn't work.
+5. Wait until every host is on *Success* again. Don't add the cluster to the
+   Default Span by hand: that span *"includes all the VTEP vCenter clusters"*
+   (TechDocs, *Configure Network Spans*), and this cluster has no TEPs yet.
+
+The error also names availability zones. If the cluster is in a vSphere Zone,
+take it out of the zone first; that wasn't part of the field run. With a
+Supervisor on the zone, stop and treat it as a design change.
+
+**Part 5: edit the Transport Node Profile of the default cluster.**
+
+The TEPs are created on the host switch that has the **Overlay** transport
+zone, so with more than one vDS that zone has to be on the vDS whose uplinks
+carry the TEP VLAN. A host switch takes one overlay transport zone at most.
+
+1. Edit the Transport Node Profile from Part 3 again, open its host switches
+   and see which one has the overlay transport zone. On the right one already:
+   go to step 3.
+2. **On the wrong host switch: move it in two rounds, never in one save.**
+   Remove the overlay transport zone from that switch, leave the VLAN transport
+   zones where they are, and save. Wait until **every host** is on *Success*
+   and no longer shows the zone on the old switch. Only then edit the profile
+   again and add the zone under *Transport Zones* on the right switch. Both
+   changes in one save fail on the hosts with error 9560: *"Transport Zone …
+   cannot be relocated from HostSwitch … to HostSwitch … in a single
+   transaction."* If you already did that, take the zone off **both** switches,
+   save, wait for *Success* and add it again. Do this before anything uses
+   overlay on this cluster.
 3. Check in *System* → *Fabric* → *Transport Zones* that this overlay
    transport zone carries the tags *"VCF"* with scope *"vcf-orchestration"*
    and *"VCF"* with scope *"Created by"*.
@@ -131,14 +184,17 @@ KB 436531 doesn't mention the uplink profile.)
    Policy Uplink Mapping* maps its uplinks to the right vDS uplinks.
 6. *Add* → *Apply* → *Save*. The KB: this *"creates the TEP VMkernel ports on
    each ESXi host in the default cluster."* NSX does this by itself after the
-   save; run the checks in §5 now, before Part 5.
+   save; run the checks in §5 now, before Part 6.
 
-**Part 5: synchronise SDDC Manager (not needed for the TEPs).** The TEPs exist
-after Part 4. This sync is for SDDC Manager: the KB ends with *"Perform an
+**Part 6: synchronise SDDC Manager (not needed for the TEPs).** The TEPs exist
+after Part 5. This sync is for SDDC Manager: the KB ends with *"Perform an
 Inventory Sync on the SDDC Manager"*, so that it can use the default cluster as
 the template for the other clusters. What SDDC Manager 9.1 misses if you skip
-it, for example with only one cluster, is an open point (§7). After the sync SDDC Manager offers to configure NSX
-overlay networking for the other clusters. Through the API that sync is
+it, for example with only one cluster, is an open point (§7). So is what the
+sync does to a cluster you converted: on 9.1.1 the sync workflow puts
+VLAN-backed VPC clusters in a network span (§1), so check the spans and the
+TEPs again afterwards. The KB: after the sync SDDC Manager offers to configure
+NSX overlay networking for the other clusters. Through the API that sync is
 `POST /v1/domains/{domainId}/synchronizations` (present in the 9.1.2
 specification). Its description also says that during a sync *"Every vSphere
 cluster in the domain that is not yet NSX-configured is automatically prepared
@@ -150,12 +206,12 @@ accident.
 | Check | Where | Expect |
 | ----- | ----- | ------ |
 | Host preparation | NSX Manager → *System* → *Fabric* → *Hosts* | Every host of the cluster *Success*, in the overlay and the VLAN transport zone |
-| TEP VMkernel adapters | `esxcli network ip interface list` on a host; `esxcli network ip interface ipv4 get` for the addresses | New TEP adapters on the intended vDS, with addresses from the pool |
+| TEP VMkernel adapters | `esxcli network ip interface list` on a host; `esxcli network ip interface ipv4 get -N vxlan` for the addresses | New TEP adapters (`vmk10`, `vmk11`, …) on the intended vDS, with addresses from the pool. `vmk50` is not a TEP: with only `vmk50` the host is prepared but the TEPs are missing, so look at the host's error in NSX Manager |
 | TEP-to-TEP with the full MTU | `vmkping ++netstack=vxlan -d -s <MTU minus 28> <TEP of another host>` | Replies without fragmentation |
 | iBFT boot path untouched (iBFT hosts) | `esxcli iscsi networkportal list` ([`44-iscsi-boot-hosts.md`](44-iscsi-boot-hosts.md) §4) | Boot VMkernel adapter still on its own port group and vmnics |
 
-The `esxcli` and `vmkping` lines are standard commands; their output was
-**not checked on a 9.1 host for this page**.
+`vmk10` and `vmk11` were seen on the hosts in the field run (2026-12-23). The
+`vmkping` and iBFT checks were **not run on a 9.1 host for this page**.
 
 ## 6. The other routes, and why this page doesn't use them
 
@@ -177,18 +233,21 @@ The `esxcli` and `vmkping` lines are standard commands; their output was
 ## 7. Open points
 
 - **The 9.1 click-path.** KB 436531 and KB 444225 are written for 9.0. The
-  NSX 9.1 UI labels in §4 were not checked against a 9.1 NSX Manager, and the
-  9.1 version of the NSX *Adding a Transport Node Profile* page was not found.
+  route in §4 worked on 9.1.x, but not every label was compared with the 9.1
+  UI, and the 9.1 version of the NSX *Adding a Transport Node Profile* page was not found.
 - **The vSphere Client route.** The deprecation note says *"Use vCenter or
   NSX"*; which vSphere Client 9.1 workflow adds TEPs to a VLAN-backed cluster
   was not read for this page.
 - **Clusters after the default cluster.** Where SDDC Manager or VCF
   Operations 9.1 offers the overlay configuration for the other clusters after
-  the sync (Part 5) is not documented on the pages read.
-- **Skipping the sync.** Whether SDDC Manager 9.1 needs the sync (Part 5) when
+  the sync (Part 6) is not documented on the pages read.
+- **Skipping the sync.** Whether SDDC Manager 9.1 needs the sync (Part 6) when
   there are no other clusters to configure is not documented on the pages read.
-- **Not tested.** Nothing in §4 and §5 has been run on 9.1 for this page.
-  Try it in a lab first.
+- **The sync after the conversion.** Whether a sync leaves the converted
+  cluster alone or puts it back in a VLAN-backed VPC span is not tested.
+- **Clusters with workloads or VPCs.** The field run was on an empty cluster.
+  Test it in a lab, or open a Broadcom case, before you do this on a cluster in
+  use.
 
 ---
 
@@ -197,6 +256,10 @@ The `esxcli` and `vmkping` lines are standard commands; their output was
 - [Import an Existing vCenter to Create a Workload Domain](https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/building-your-private-cloud-infrastructure/working-with-workload-domains/import-an-existing-vcenter-to-create-a-workload-domain.html) — VCF 9.1, NSX configuration per version combination, MTU note, `BrownfieldOverlaySpec`
 - [KB 444225 — TEPs are not assigned to the ESXi host during a brownfield deployment](https://knowledge.broadcom.com/external/article/444225)
 - [KB 436531 — Missing TEP VMkernel ports on ESXi hosts after importing vCenter environment to VCF 9 and configuring NSX](https://knowledge.broadcom.com/external/article/436531)
+- [KB 454531 — Unable to Modify Host Transport Node Profile When Multiple Availability Zones Are Configured in VCF 9.1](https://knowledge.broadcom.com/external/article/454531) — read signed in 2026-12-23, error 640418
+- [KB 454415 — New Clusters for VLAN Backed VPC Workload Domain Not Associated with Network Span](https://knowledge.broadcom.com/external/article/454415) — read signed in 2026-12-23, host downtime, one span for all imported clusters
+- [Configure Network Spans](https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/building-your-private-cloud-infrastructure/managing-virtual-private-clouds-in-vcenter/add-network-span.html) — VCF 9.1, last updated 2026-12-21, read 2026-12-23
+- [SDDC Manager 9.1.1 release notes](https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/release-notes/vmware-cloud-foundation-9-1-1-0-release-notes/sddc-manager-9-1-1-0-release-notes.html) — read 2026-12-23, span and transit gateway at import and sync
 - [Create an Uplink Profile](https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-0/advanced-network-management/administration-guide/transport-zones-and-transport-nodes/configuring-profiles/create-an-uplink-profile.html) — VCF 9.0, last updated 2026-12-18, read 2026-12-23: Transport VLAN, what you can edit on a default profile
 - [Adding a Transport Node Profile](https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-0/advanced-network-management/administration-guide/transport-zones-and-transport-nodes/add-a-transport-node-profile.html) — VCF 9.0, last updated 2026-12-18, read 2026-12-23: one overlay transport zone per host switch, uplink profile and uplink mapping per host switch
 - [VCF API specification](https://developer.broadcom.com/sdks/vcf-api-specification/latest) — SDDC Manager and VCF Installer OpenAPI 9.0.0.0 to 9.1.2.0: `BrownfieldOverlaySpec`, `PATCH /v1/domains/{id}/overlay`, `POST /v1/domains/{domainId}/synchronizations`

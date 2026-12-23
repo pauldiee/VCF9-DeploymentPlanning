@@ -1,5 +1,15 @@
 # Changelog
 
+## v7.5.2 – 2026-12-23
+- **docs/45: field-verified on 9.1.x, with two corrections (#510).** New
+  Part 4: an imported cluster is in a VLAN-backed VPC network span, and NSX
+  refuses to move the overlay transport zone until the cluster is out of it
+  (error 640419): transit gateway to the Default Span, disassociate the
+  cluster, delete the span. Part 5: the overlay transport zone moves in two
+  saves, not one (error 9560). Also: `vmk50` is not a TEP, plan for host
+  downtime, and what the field run did not cover (workloads, VPCs, the sync,
+  now Part 6). KB 454531 and KB 454415 added.
+
 ## v7.5.1 – 2026-12-23
 - **docs/45: more than one vDS, and the uplink profile step by step (#510).**
   The TEP VLAN is now its own part (Part 3), before the Transport Node
