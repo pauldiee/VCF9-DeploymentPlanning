@@ -141,8 +141,10 @@ combination. Settle this before the VCF 9.1 migration is planned.
 | **HCX Manager (source)**, often called *HCX Connector* | Legacy vCenter, deployed from the OVA | Starts the site pair, network extensions and migrations |
 | **HCX-IX** (Interconnect) | Both sides, deployed by the service mesh | Migration and replication traffic, tunnelled between the sites |
 | **HCX-NET-EXT** (Network Extension) | Both sides, deployed by the service mesh | Layer 2 extension of legacy networks into NSX |
-| **HCX-WAN-OPT** | Optional, both sides | WAN optimisation for the IX traffic |
-| **HCX-SGW / HCX-SDR** | Source / destination, only for OS Assisted Migration | Moves guests from non-vSphere sources |
+| **WAN-OPT** | Optional, both sides; in 9.1 part of the IX, not a separate VM ([§3.3](#33-sizing)) | WAN optimisation for the IX traffic |
+| **HCX-SGW** (Sentinel Gateway) | Source, only for OS Assisted Migration | Receives the data from the Sentinel software in each KVM or Hyper-V guest |
+| **HCX-SDR** (Sentinel Data Receiver) | Destination, only for OS Assisted Migration | Receives that data from the SGW |
+| **HCX-SRG** (Sentinel Replication Gateway) | Destination, only for *single-site* OS Assisted Migration | Takes the place of SGW and SDR when there is no source HCX |
 
 Both managers come from the **same OVA**; the role depends on where and how it
 is installed.
@@ -247,10 +249,10 @@ Which appliance uses which traffic type:
 | **HCX-NET-EXT** (network extension) | Uplink, Management |
 | **HCX-SGW** (source, OSAM) | Management, Guest Network |
 | **HCX-SDR** (destination, OSAM) | Management |
-| **HCX-SRG** (OSAM) | Management, Guest Network |
+| **HCX-SRG** (destination, single-site OSAM) | Management, Guest Network |
 
-The page lists HCX-WAN-OPT without traffic types; count it separately if you
-deploy it.
+WAN-OPT is part of the IX in 9.1 ([§3.3](#33-sizing)), so the page lists no traffic
+types for it.
 
 #### How many addresses per site
 
@@ -393,7 +395,25 @@ Per appliance, from [System Requirements][sysreq]:
 | HCX-IX | 8 | 6 GB | 6.5 GB |
 | HCX-NET-EXT | 8 | 3 GB | 6.5 GB |
 | HCX-WAN-OPT | 16 | 32 GB | 172 GB |
-| HCX-SGW (source) / HCX-SDR (destination) | 8 | 8 GB | 17.5 GB |
+| HCX-SGW (source) / HCX-SDR (destination) / HCX-SRG (single-site) | 8 | 8 GB | 17.5 GB |
+
+**How many VMs you get, per site,** with one service mesh and one vDS or
+transport zone. The other site gets the same, so double it for the total:
+
+| Services | VMs per site | Which | vCPU | Memory |
+| --- | --- | --- | --- | --- |
+| **Minimum:** migrate only | **2** | HCX Manager, IX | 12 | 18 GB |
+| Migrate and extend networks | **3** | + NE | 20 | 21 GB |
+| The same with NE HA | **4** | + second NE | 28 | 24 GB |
+| **Everything on,** without NE HA | **4** | HCX Manager, IX with WAN-OPT, NE, SGW or SDR | up to 44 | up to 61 GB |
+| **Everything on,** with NE HA | **5** | + second NE | up to 52 | up to 64 GB |
+
+**WAN-OPT is not an extra VM in 9.1.** It is *"optionally deployed as part of
+the enhanced HCX-IX virtual appliance"* ([System Services][hcxsvc]). The
+requirements page still gives it its own row, and doesn't say whether those
+16 vCPU and 32 GB replace the IX's own or come on top. The table counts them on
+top, so *up to* is the safe side. During an upgrade or redeploy a second
+appliance runs next to the old one, so keep room for that.
 
 Count the appliances on **both** sides:
 
@@ -766,19 +786,34 @@ and IP addresses.
 1. **Name**, for example `CP-legacy` and `CP-vcf91`.
 2. **Services.** Tick the same set on both sides:
 
-   | Service | Tick for |
-   | --- | --- |
-   | **Hybrid Interconnect** | Always: it is the IX appliance the migrations run through |
-   | **Cross-cloud vMotion Migration** | HCX vMotion |
-   | **Bulk Migration** | Bulk |
-   | **Replication Assisted vMotion Migration** | RAV |
-   | **Network Extension** | Extending networks ([§8](#8-extend-networks)). Not possible when one of the sites is federated |
-   | **WAN Optimization** | Only on a slow link; costs 16 vCPU and 32 GB per site ([§3.3](#33-sizing)) |
-   | **OS Assisted Migration** | Only for non-vSphere sources |
+   | Service | What it does | Deploys | Tick it when |
+   | --- | --- | --- | --- |
+   | **Hybrid Interconnect** | The secured connection between the sites that management, migration and replication traffic runs through | IX | Always |
+   | **Cross-cloud vMotion Migration** | Moves one VM at a time, live, with the vMotion protocol. Cold migration of powered-off VMs uses the same mechanism | Nothing extra: the *Mobility Agent* in the IX | Always |
+   | **Bulk Migration** | Copies the disks of many VMs in parallel with vSphere Replication while they run, then switches over: the VM is powered off at the source and started at the target | Nothing extra | Always; for most VMs |
+   | **Replication Assisted vMotion Migration** (RAV) | Copies many VMs in parallel like Bulk, then switches over live with vMotion | Nothing extra | VMs that can't restart |
+   | **Network Extension** | Stretches a VM network to the target site, so VMs keep their IP address ([§8](#8-extend-networks)) | NE, at least one per vDS or transport zone, on both sides | VMs keep their IP and move in waves. Not possible when one of the sites is federated |
+   | **WAN Optimization** | Deduplicates and compresses the IX traffic | Part of the IX, which gets much bigger ([§3.3](#33-sizing)) | Only on a slow link. Needs HCX 9.1.0 or later on both sides |
+   | **OS Assisted Migration** (OSAM) | Moves Windows and Linux guests from **KVM or Hyper-V**, with *Sentinel* software in every guest | SGW at the source, SDR at the destination | Only for non-vSphere sources |
+   | **HCX Assisted vMotion (Direct) Migration** | HCX orchestrates vSphere's own cross-vCenter vMotion. The data goes straight from ESX host to ESX host, not through the IX | The IX, for control traffic only | The source and target ESX hosts can reach each other directly for vMotion |
 
+   Sources: [System Services][hcxsvc], [System Components][hcxcomp],
+   [HCX Assisted vMotion (Direct)][havd] and the [blog][blog2], read
+   2026-12-23.
+
+   **Our advice** for a vSphere source: tick Hybrid Interconnect, Cross-cloud
+   vMotion, Bulk and RAV, plus Network Extension if VMs keep their IP address.
    The blog turns on the first four together for the main migration types
-   (Bulk, RAV, vMotion and Cold). A service that is missing on one side can't be turned on in the
+   (Bulk, RAV, vMotion and Cold); they share one IX, so leaving one out saves
+   nothing. A service that is missing on one side can't be turned on in the
    service mesh. *Screen:* [Select Services][fig-cpsvc].
+
+   **HCX Assisted vMotion (Direct)** has its own conditions, among them: vSphere
+   7.0 or later on both sites, the **same vDS version** on both sites, and a
+   source VM that isn't on an NSX-backed segment. A legacy vDS is often older
+   than the one on VCF 9.1, so check that first. HCX diagnostics aren't
+   available for it, and it runs at most 50 relocations at a time per HCX
+   Manager.
 3. **Service Resources:** the clusters whose VMs you migrate (legacy side) or
    that receive them (VCF 9.1 side). VMs in a cluster that isn't selected
    can't be migrated: *"migrations will fail"* ([concepts][cpc]).
@@ -1307,7 +1342,7 @@ Check every VM against the destination hosts before it's in a wave
 When everything has moved:
 
 1. **Unextend** every extended network (the cutover in [§8.6](#86-unextend-at-the-cutover)).
-2. **Delete the service mesh**, which removes the IX, NE and WAN-OPT appliances
+2. **Delete the service mesh**, which removes the IX and NE appliances
    on both sides.
 3. **Remove the site pair.**
 4. **Retire the legacy HCX Manager** and the legacy environment.
@@ -1388,6 +1423,9 @@ The 9.1.1 workbook no longer has the sheet.
 [smabout]: https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/workload-mobility/vmware-hcx-user-guide-vcf-9-0/configuring-and-managing-the-hcx-interconnect/about-the-hcx-service-mesh.html
 [spcreate]: https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/workload-mobility/vmware-hcx-user-guide-vcf-9-0/creating-and-managing-site-pairs/add-a-site-pair.html
 [certimport]: https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/workload-mobility/vmware-hcx-user-guide-vcf-9-0/managing-ca-and-self-signed-certificates/importing-trusted-certificates-from-a-remote-site.html
+[hcxsvc]: https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/workload-mobility/vmware-hcx-user-guide-vcf-9-0/vmware-hcx-services.html
+[hcxcomp]: https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/workload-mobility/vmware-hcx-user-guide-vcf-9-0/vmware-hcx-components.html
+[havd]: https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/workload-mobility/vmware-hcx-user-guide-vcf-9-0/migrating-virtual-machines-with-vmware-hcx/understanding-hcx-assisted-vmotion-direct.html
 [hcxconf]: https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/workload-mobility/vmware-hcx-user-guide-vcf-9-0/installing-the-hcx-manager-appliance/activate-and-configure-hcx-cloud-manager.html
 [cpc]: https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/workload-mobility/getting-started-with-vmware-hcx-vcf-9-0/hcx-deployment-considerations/compute-profile-considerations-and-concepts.html
 [fig-type]: https://blogs.vmware.com/cloud-foundation/wp-content/uploads/sites/75/2026/06/legacy-instance-type.png

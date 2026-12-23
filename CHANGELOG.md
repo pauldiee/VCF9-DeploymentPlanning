@@ -1,5 +1,14 @@
 # Changelog
 
+## v7.5.5 – 2026-12-23
+- **docs/38: what each compute profile service does, and how many VMs you get
+  (#514).** §7.2 explains all eight services: what it does, which appliance it
+  deploys, when to tick it, including HCX Assisted vMotion (Direct) and its
+  conditions. §3.3 has the number of VMs, vCPU and memory per site, from the
+  minimum (2) to everything on with NE HA (5). Corrected: WAN-OPT is part of
+  the IX in 9.1, not a separate appliance. SGW, SDR and SRG are explained in
+  §2.
+
 ## v7.5.4 – 2026-12-23
 - **docs/38: the HCX setup in the right order, and §7 in depth (#514).** §7
   had the site pair before the profiles and covered everything in five lines.
