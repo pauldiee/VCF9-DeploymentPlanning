@@ -1,5 +1,11 @@
 # Changelog
 
+## v7.5.6 – 2026-12-23
+- **docs/38: the minimum variant (#514).** New under *The setup in short*: when
+  the VM VLANs exist on both platforms, no Network Extension is needed. Two VMs
+  per site, two network profiles, three IP addresses, one compute profile; when
+  it fits, and what to check before the first wave.
+
 ## v7.5.5 – 2026-12-23
 - **docs/38: what each compute profile service does, and how many VMs you get
   (#514).** §7.2 explains all eight services: what it does, which appliance it

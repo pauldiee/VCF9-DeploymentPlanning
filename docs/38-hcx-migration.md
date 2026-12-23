@@ -44,6 +44,46 @@ firewall for both sides. Then build in this order:
 
 After that you can extend networks and migrate.
 
+### The minimum: the VLANs exist on both sides
+
+If every VM network is a VLAN that is available on **both** platforms, you
+don't need Network Extension. The VMs keep their IP address, their gateway
+stays on the physical network, and there is nothing to extend, unextend or cut
+over: skip [§8](#8-extend-networks). What is left, **per site**:
+
+| Part | Minimum per site |
+| --- | --- |
+| **VMs** | **2:** HCX Manager and one IX (4 in total) |
+| **Resources** | 12 vCPU, 18 GB memory, 66.5 GB disk ([§3.3](#33-sizing)) |
+| **Network profiles** | **2:** Management + Uplink + vSphere Replication on one network, and vMotion |
+| **IP addresses** | **3:** one for the HCX Manager, two for the IX. With a spare per pool: 5 ([§3.1](#31-names-and-addresses)) |
+| **Compute profile** | **1,** with Hybrid Interconnect, Cross-cloud vMotion, Bulk and RAV. Network Extension stays off, so the Intrasite Control and Network Containers steps don't apply |
+| **Service mesh** | **1** for both sites together, created on the legacy side |
+| **NSX on the legacy HCX Manager** | Not registered |
+
+It fits when:
+
+- the management networks of the two sites reach each other **without NAT**,
+  because the tunnel (UDP 4500) runs over them;
+- the hosts have **no dedicated replication VMkernel**; if they do, add a
+  replication profile;
+- all clusters share the same vMotion and management networks; otherwise you
+  need more compute profiles, each with its own service mesh and IX
+  ([§7.2](#72-compute-profiles-on-both-sides)).
+
+Check before the first wave:
+
+- [ ] Every VM VLAN has a **port group on the VCF 9.1 side**, and the VLAN is on
+      the trunks of **all** target hosts. You pick the target port group per VM
+      network in the migration wizard.
+- [ ] **One test VM per VLAN** on the target cluster pings its gateway. A
+      forgotten trunk otherwise shows up only after the switchover.
+- [ ] The **firewall flows between the IX and the ESX hosts** are open, also in a
+      flat network. Closed 902 to the target hosts isn't noticed by the HCX
+      diagnostics ([§3.4](#34-firewall-flows)).
+- [ ] If both sites use the **same subnet** for a profile, each site has its own
+      IP range in it, without overlap.
+
 ## The sequence, end to end
 
 1. [Check the fit and the versions](#1-check-the-fit-and-the-versions): HCX 9.x on **both** sides
