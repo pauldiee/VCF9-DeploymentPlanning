@@ -354,7 +354,8 @@ domain's epic, after everything the workloads need is in place:
   [KB 427904](https://knowledge.broadcom.com/external/article/427904)), the
   IP / DNS / network-profile / firewall plan, the VCF-side manager from VCF
   Operations *Manage Components*, the legacy-side manager from the OVA (no
-  licence key: it inherits), site pair, profiles and service mesh.
+  licence key: it inherits), network and compute profiles on both sides, then
+  the site pair and the service mesh.
 - **HCX: extend networks and migrate the workloads** — network extension (vDS or
   NSX default project only, to a Tier-1 or VPC in the default project),
   migration type per workload, proof of concept and waves, then unextend and

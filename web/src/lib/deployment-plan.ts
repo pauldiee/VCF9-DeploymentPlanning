@@ -1141,7 +1141,7 @@ function wldEpic(w: Wld, index: number, supervisorSize: SupervisorSize, aviLicen
         'Plan: DNS records for both HCX Managers, IP ranges for the Management / Uplink / vMotion / Replication network profiles on both sides, the uplink MTU between the sites, capacity for the IX / NE (+ HA standby) / WAN-OPT appliances, and the firewall flows (UDP 4500 from the legacy uplinks to the VCF 9.1 uplinks; full list on ports.broadcom.com).',
         `Deploy the VCF 9.1-side HCX Manager from VCF Operations: Build → Lifecycle → VCF Instances → Binary Management (download VCF Operations HCX), then domain ${name} → Software Versions → Manage Components → VCF Operations HCX → Install.`,
         'Deploy the legacy-side HCX Manager from the same OVA and version, and connect it to the legacy vCenter (and to NSX only to extend NSX networks). No licence key: it inherits the VCF licence through the service mesh (KB 440126); Evaluation Mode until then is expected.',
-        'From the legacy HCX Manager: site pair, network profiles and compute profiles on both sides, then the service mesh (NE count per switch, NE HA if wanted). All tunnels up and diagnostics clean.',
+        'Network profiles, then compute profiles, on BOTH HCX Managers. Then from the legacy HCX Manager: the site pair, and the service mesh (NE count per switch, NE HA if wanted). All tunnels up and diagnostics clean.',
       ],
       acceptance: 'Both HCX Managers on the same 9.x version; site pair and service mesh up with all tunnels green; the legacy side shows the inherited VCF licence.',
     });
@@ -1286,7 +1286,7 @@ const GD = {
   hcx: guide('HCX migration from a legacy environment', '38-hcx-migration'),
   hcxVersions: guide('HCX: check the fit and the versions', '38-hcx-migration', '1-check-the-fit-and-the-versions'),
   hcxPlan: guide('HCX: plan IPs, DNS, networks, sizing, firewall', '38-hcx-migration', '3-plan-ips-dns-networks-sizing-firewall'),
-  hcxMesh: guide('HCX: site pair, profiles and service mesh', '38-hcx-migration', '7-site-pair-profiles-and-service-mesh'),
+  hcxMesh: guide('HCX: profiles, site pair and service mesh', '38-hcx-migration', '7-profiles-site-pair-and-service-mesh'),
   hcxExtend: guide('HCX: extend networks', '38-hcx-migration', '8-extend-networks'),
   hcxTypes: guide('HCX: choose a migration type', '38-hcx-migration', '9-choose-a-migration-type-per-workload'),
   hcxDecom: guide('HCX: decommission', '38-hcx-migration', '11-decommission-hcx'),

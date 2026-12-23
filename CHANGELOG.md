@@ -1,5 +1,17 @@
 # Changelog
 
+## v7.5.4 – 2026-12-23
+- **docs/38: the HCX setup in the right order, and §7 in depth (#514).** §7
+  had the site pair before the profiles and covered everything in five lines.
+  Now: network profiles and compute profiles on both sides, then the site pair
+  and the service mesh from the legacy side, each as a walkthrough of the
+  wizard (what to enter, on which side, a check), plus checks before you extend
+  or migrate. New at the top: *The setup in short* with a diagram
+  (`hcx-setup-order`). §5 has the first setup on port 9443 step by step.
+  Screenshots are linked from Broadcom's blog, not copied. Sources: TechDocs
+  HCX 9.1 and blog parts 1 and 2, read 2026-12-23. The §7 anchor changed; the
+  HCX story in the deployment plan follows the new order.
+
 ## v7.5.3 – 2026-12-23
 - **docs/45: the field run was on VCF 9.1.2 (#510).** The evidence label, the
   checks and the open points name the version instead of 9.1.x, and the label

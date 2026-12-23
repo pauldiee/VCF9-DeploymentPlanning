@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 720" role="img" aria-labelledby="t d" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<title id="t">Setting up HCX: the order, per side</title>
+<desc id="d">Setting up HCX in five steps. 1, HCX Managers: on the legacy side from the OVA with first setup on port 9443, on the VCF 9.1 side from VCF Operations. 2, network profiles on both sides: port group, IP pool, gateway and MTU for management, uplink, vMotion and optionally replication. 3, compute profiles on both sides: services, clusters, where the appliances go, network profile per traffic type. 4, site pair: created on the legacy side, to the VCF 9.1 HCX Manager over TCP 443. 5, service mesh: created on the legacy side, deploys the IX and NE appliances on both sides, with tunnels over UDP 4500.</desc>
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ea580c"/></marker>
+<style>.h{font-size:15px;font-weight:600;fill:#0f172a;text-anchor:middle}.s{font-size:12.5px;fill:#475569;text-anchor:middle}.n{font-size:16px;font-weight:700;fill:#fff;text-anchor:middle}.l{font-size:14px;font-weight:700;fill:#0f172a}.m{font-size:12px;fill:#475569}.o{font-size:12.5px;font-weight:600;fill:#c2410c;text-anchor:middle}</style>
+</defs>
+<rect width="1200" height="720" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
+<text x="600" y="38" font-size="20" font-weight="700" fill="#0f172a" text-anchor="middle">Setting up HCX: the order, per side</text>
+<rect x="230" y="60" width="400" height="636" rx="10" fill="#eff6ff" stroke="#93c5fd"/>
+<text x="430" y="86" font-size="15" font-weight="700" fill="#1d4ed8" text-anchor="middle">Legacy side (source)</text>
+<rect x="770" y="60" width="400" height="636" rx="10" fill="#f0fdf4" stroke="#86efac"/>
+<text x="970" y="86" font-size="15" font-weight="700" fill="#15803d" text-anchor="middle">VCF 9.1 side (destination)</text>
+
+<circle cx="46" cy="148" r="16" fill="#0f172a"/><text x="46" y="154" class="n">1</text>
+<text x="72" y="145" class="l">HCX Managers</text><text x="72" y="163" class="m">on both sides</text>
+<rect x="250" y="108" width="360" height="80" rx="8" fill="#fff" stroke="#2563eb" stroke-width="1.8"/>
+<text x="430" y="142" class="h">Deploy the OVA in the legacy vCenter</text><text x="430" y="164" class="s">First setup on port 9443: vCenter, SSO</text>
+<rect x="790" y="108" width="360" height="80" rx="8" fill="#fff" stroke="#22c55e" stroke-width="1.8"/>
+<text x="970" y="142" class="h">Install from VCF Operations</text><text x="970" y="164" class="s">vCenter and NSX are registered for you</text>
+
+<circle cx="46" cy="268" r="16" fill="#0f172a"/><text x="46" y="274" class="n">2</text>
+<text x="72" y="265" class="l">Network profiles</text><text x="72" y="283" class="m">on both sides</text>
+<rect x="250" y="228" width="360" height="80" rx="8" fill="#fff" stroke="#2563eb" stroke-width="1.8"/>
+<text x="430" y="262" class="h">Port group, IP pool, gateway, MTU</text><text x="430" y="284" class="s">Management, uplink, vMotion, (replication)</text>
+<rect x="790" y="228" width="360" height="80" rx="8" fill="#fff" stroke="#22c55e" stroke-width="1.8"/>
+<text x="970" y="262" class="h">Port group, IP pool, gateway, MTU</text><text x="970" y="284" class="s">Management, uplink, vMotion, (replication)</text>
+
+<circle cx="46" cy="388" r="16" fill="#0f172a"/><text x="46" y="394" class="n">3</text>
+<text x="72" y="385" class="l">Compute profiles</text><text x="72" y="403" class="m">on both sides</text>
+<rect x="250" y="348" width="360" height="80" rx="8" fill="#fff" stroke="#2563eb" stroke-width="1.8"/>
+<text x="430" y="382" class="h">Services, clusters to migrate from</text><text x="430" y="404" class="s">Where the appliances go, network per traffic type</text>
+<rect x="790" y="348" width="360" height="80" rx="8" fill="#fff" stroke="#22c55e" stroke-width="1.8"/>
+<text x="970" y="382" class="h">Same services, clusters to migrate to</text><text x="970" y="404" class="s">Where the appliances go, network per traffic type</text>
+
+<circle cx="46" cy="498" r="16" fill="#ea580c"/><text x="46" y="504" class="n">4</text>
+<text x="72" y="495" class="l">Site pair</text><text x="72" y="513" class="m">from the legacy side</text>
+<rect x="250" y="468" width="360" height="60" rx="8" fill="#fff" stroke="#2563eb" stroke-width="1.8"/>
+<text x="430" y="503" class="h">Legacy HCX Manager</text>
+<rect x="790" y="468" width="360" height="60" rx="8" fill="#fff" stroke="#22c55e" stroke-width="1.8"/>
+<text x="970" y="503" class="h">VCF 9.1 HCX Manager</text>
+<path d="M610 498 L788 498" fill="none" stroke="#ea580c" stroke-width="2.6" marker-end="url(#a)"/>
+<text x="700" y="488" class="o">TCP 443</text>
+
+<circle cx="46" cy="618" r="16" fill="#ea580c"/><text x="46" y="624" class="n">5</text>
+<text x="72" y="615" class="l">Service mesh</text><text x="72" y="633" class="m">from the legacy side</text>
+<rect x="250" y="568" width="360" height="100" rx="8" fill="#fff" stroke="#2563eb" stroke-width="1.8"/>
+<text x="430" y="610" class="h">IX and NE appliances</text><text x="430" y="632" class="s">Deployed by HCX from compute profile (3)</text>
+<rect x="790" y="568" width="360" height="100" rx="8" fill="#fff" stroke="#22c55e" stroke-width="1.8"/>
+<text x="970" y="610" class="h">IX and NE appliances</text><text x="970" y="632" class="s">Deployed by HCX from compute profile (3)</text>
+<path d="M610 618 L788 618" fill="none" stroke="#ea580c" stroke-width="2.6" stroke-dasharray="8 5" marker-end="url(#a)"/>
+<text x="700" y="608" class="o">Tunnels, UDP 4500</text>
+</svg>

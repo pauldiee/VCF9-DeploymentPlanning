@@ -17,12 +17,32 @@ is still a manual OVA install.
 > with VCF Operations HCX 9.1* blog series, read on 2026-11-04. §3.1 (IP
 > addresses per site) was re-read against the HCX 9.1 pages and KB 446376 on
 > 2026-12-07, and again against Network Profile Considerations and Concepts
-> (Last Updated 2026-12-17) on 2026-12-21. **Not lab- or
+> (Last Updated 2026-12-17) on 2026-12-21. §5 and §7 (the setup) were rewritten
+> from the TechDocs wizard pages and blog parts 1 and 2 on 2026-12-23. **Not lab- or
 > field-verified in this repo.** Where a step comes from the blog series rather
 > than TechDocs, it says so. HCX changes quickly between releases, so re-check
 > the [Interoperability Matrix][interop] and the release notes before you start.
 
 ---
+
+## The setup in short
+
+Plan first ([§3](#3-plan-ips-dns-networks-sizing-firewall)): addresses, DNS and
+firewall for both sides. Then build in this order:
+
+[![Setting up HCX in five steps: 1, deploy the HCX Managers, the legacy one from the OVA and the VCF 9.1 one from VCF Operations; 2, network profiles on both sides; 3, compute profiles on both sides; 4, the site pair from the legacy side over TCP 443; 5, the service mesh from the legacy side, which deploys the IX and NE appliances on both sides with tunnels over UDP 4500](../web/public/diagrams/hcx-setup-order.png)](../web/public/diagrams/hcx-setup-order.svg)
+
+1. **HCX Managers:** the VCF 9.1 side from VCF Operations
+   ([§4](#4-deploy-hcx-on-the-vcf-91-side)), the legacy side from the OVA
+   ([§5](#5-deploy-hcx-on-the-legacy-side)).
+2. **Network profiles** on both sides ([§7.1](#71-network-profiles-on-both-sides)).
+3. **Compute profiles** on both sides ([§7.2](#72-compute-profiles-on-both-sides)).
+4. **Site pair,** from the legacy side ([§7.3](#73-site-pair-from-the-legacy-side)).
+5. **Service mesh,** from the legacy side
+   ([§7.4](#74-service-mesh-from-the-legacy-side)), and the
+   [checks](#75-check-before-you-extend-or-migrate).
+
+After that you can extend networks and migrate.
 
 ## The sequence, end to end
 
@@ -32,7 +52,7 @@ is still a manual OVA install.
 4. [Deploy HCX on the VCF 9.1 side (from VCF Operations)](#4-deploy-hcx-on-the-vcf-91-side)
 5. [Deploy HCX on the legacy side (OVA)](#5-deploy-hcx-on-the-legacy-side)
 6. [Licensing: the legacy side inherits](#6-licensing-the-legacy-side-inherits)
-7. [Site pair, profiles and service mesh](#7-site-pair-profiles-and-service-mesh)
+7. [Profiles, site pair and service mesh](#7-profiles-site-pair-and-service-mesh)
 8. [Extend networks](#8-extend-networks)
 9. [Choose a migration type per workload](#9-choose-a-migration-type-per-workload)
 10. [Run the migration waves](#10-run-the-migration-waves)
@@ -558,17 +578,40 @@ with a CN/SAN mismatch
 The legacy vCenter isn't part of the VCF instance, so this side is a manual
 OVA deploy ([blog part 1][blog1], [installs][installs]):
 
-1. Download the **VCF Operations HCX** OVA (the same file as the destination,
-   same version) from the Broadcom Support Portal.
-2. Deploy it to a legacy cluster with **Deploy OVF Template**: FQDN, IP,
-   gateway, DNS, NTP and passwords.
-3. Log in to the appliance management interface (`https://<fqdn>:9443`) and
-   connect it to the legacy vCenter and its SSO domain. You need
-   `administrator@vsphere.local` or an equivalent account.
-4. Connect it to the legacy NSX Manager only if you will extend NSX networks
-   from the legacy side.
-5. Check the version matches the destination before going on (see
-   [§1.1](#11-both-sides-run-hcx-9x)).
+**Deploy the OVA:**
+
+1. Download the **VCF Operations HCX** OVA (the same file and version as the
+   destination) from the Broadcom Support Portal.
+2. In the legacy vCenter: right-click the cluster → **Deploy OVF Template** →
+   the OVA, a VM name, the cluster with **Automatically power on deployed VM**
+   ticked, the datastore, and the **management** port group.
+3. **Customize template:** the admin and root passwords, hostname (the FQDN
+   that is in DNS), static IP, prefix length, gateway, DNS and NTP.
+4. **Finish**, and give the services about five minutes after the VM starts.
+
+**First setup, on port 9443** ([Configuring VCF Operations HCX][hcxconf]):
+
+1. Log in to `https://<fqdn>:9443` as `admin`.
+2. Behind a proxy? Set it first, with its exclusions (see below).
+3. Enter the location (nearest city) and a **system name**: this is the name
+   you see in the site pair. **Continue**.
+4. Instance type: **vSphere** ([screen][fig-type]).
+5. **vCenter:** the legacy vCenter's FQDN and an administrator account
+   (`administrator@vsphere.local` or equivalent). Fill in **NSX** only if you
+   will extend NSX networks from this side; it must be a Local Manager, not a
+   Global Manager. Compare the thumbprint, then **Import Certificate**.
+6. **SSO:** the URL of the legacy vCenter, or of its external PSC if it still
+   has one.
+7. **VCF SSO:** **Configure Later**; the legacy side isn't in the VCF fleet.
+8. **Public Access URL,** if asked: `https://<fqdn>` of this manager.
+9. **Restart,** and wait a few minutes.
+10. **Role mapping:** needed to log in to HCX. `administrator@vsphere.local`
+    works by default; add your own admin group if you use one.
+
+**Check.** The dashboard on 9443 shows vCenter and SSO connected, you can log in
+to `https://<fqdn>` (443), and the version equals the destination's
+([§1.1](#11-both-sides-run-hcx-9x)). Evaluation Mode is normal at this point
+([§6](#6-licensing-the-legacy-side-inherits)).
 
 **Proxy, on either side:** if the HCX Manager reaches the internet through a
 proxy (appliance management interface → **Administration** → **Proxy**), fill
@@ -637,23 +680,243 @@ and doesn't apply to HCX 9.x.
 
 ---
 
-## 7. Site pair, profiles and service mesh
+## 7. Profiles, site pair and service mesh
 
-Done in the **legacy** HCX Manager's UI, because the source starts everything.
-Broadcom's [blog part 2][blog2] walks through the screens.
+Both HCX Managers are up ([§4](#4-deploy-hcx-on-the-vcf-91-side),
+[§5](#5-deploy-hcx-on-the-legacy-side)). Now build upwards: network profiles
+and compute profiles on **both** sides, then the site pair, then the service
+mesh.
 
-1. **Site pair:** add the destination HCX Manager's URL and credentials. Check
-   the versions first: a 4.x/9.x pair is created without warning (KB 427904).
-2. **Network profiles** on both sides, from [§3.2](#32-network-profiles).
-3. **Compute profiles** on both sides: which clusters and datastores to deploy
-   appliances into, which clusters can be migrated, which services to turn on
-   (migration types, NE, WAN-OPT), and which network profiles to use for each
-   traffic type.
-4. **Service mesh:** pair a source compute profile with a destination one, set
-   the NE appliance count per switch and turn on NE HA if you want it. HCX
-   deploys the IX, NE and WAN-OPT appliances on both sides.
-5. Check the service mesh shows all tunnels **up** and run the built-in
-   diagnostics before you extend a network or migrate anything.
+| Step | Where you do it | Needs |
+| --- | --- | --- |
+| [7.1 Network profiles](#71-network-profiles-on-both-sides) | Legacy **and** VCF 9.1 HCX Manager | The IP plan ([§3.1](#31-names-and-addresses)) |
+| [7.2 Compute profiles](#72-compute-profiles-on-both-sides) | Legacy **and** VCF 9.1 HCX Manager | The network profiles of that site |
+| [7.3 Site pair](#73-site-pair-from-the-legacy-side) | Legacy HCX Manager only | TCP 443 to the VCF 9.1 HCX Manager, and its certificate trusted |
+| [7.4 Service mesh](#74-service-mesh-from-the-legacy-side) | Legacy HCX Manager only | A connected site pair and a compute profile on each side |
+| [7.5 Check](#75-check-before-you-extend-or-migrate) | Legacy HCX Manager | – |
+
+**Sources and order.** The steps combine TechDocs ([network profile][npcreate],
+[compute profile][cpcreate], [site pair][spcreate], [service mesh][smcreate])
+with Broadcom's [blog part 2][blog2], all read 2026-12-23. This guide follows
+the blog's order: profiles first, then the site pair. [TechDocs][smabout]
+lists the site pair before the profiles. Either works, because only the service
+mesh needs all of them. The *Screen* links open Broadcom's own screenshots from
+that blog.
+
+Log in to each HCX Manager at `https://<hcx-manager-fqdn>` (443, not 9443) as
+`administrator@vsphere.local` or an equivalent account.
+
+### 7.1 Network profiles, on both sides
+
+A network profile is one port group or NSX network plus the IP pool the
+appliances take their addresses from. Create one for every row of your address
+table in [§3.1](#31-names-and-addresses), first on the legacy side, then the
+same on the VCF 9.1 side with that site's values.
+
+**Interconnect → Network Profiles → Create Network Profile**
+
+| Field | What to enter |
+| --- | --- |
+| **vCenter and network** | The port group of this traffic type. Filter on Distributed Port Groups, Standard Port Groups or NSX Networks |
+| **Name** | Say what it carries, for example `HCX Mgmt and Replication` |
+| **IP Ranges** | The reserved pool, for example `10.12.10.60-10.12.10.65`. Separate ranges with a comma |
+| **Prefix Length, Gateway** | Of that network |
+| **Primary DNS, DNS Suffix** | Of the site |
+| **MTU** | The same as the VMkernel ports on that network. The form shows 1500: change it for a jumbo network |
+| **HCX Traffic Type** | Tick what the network carries (table below). It only pre-selects the profile in the compute profile wizard, it doesn't restrict the network |
+| **The underlay is secure** | Uplink only. Leave it off unless the path between the sites is already encrypted or trusted: without it the service mesh always encrypts, and you can't turn that off later without editing this profile |
+
+*Screen:* [the filled-in form][fig-np], [the three finished profiles][fig-np3].
+
+Which profiles to create:
+
+| Profile | Tick | When |
+| --- | --- | --- |
+| Management | **Management**; also **vSphere Replication** when the hosts have no dedicated replication VMkernel | Always |
+| Uplink | **HCX Uplink** | A separate profile when the tunnels use their own network. In the minimum configuration ([§3.1](#31-names-and-addresses)) tick it on the management profile instead |
+| vMotion | **vMotion** | Always for vMotion and RAV |
+| Replication | **vSphere Replication** | Only with a dedicated replication VMkernel |
+| Guest network | **Sentinel Guest Network** | Only for OS Assisted Migration |
+| Intrasite Control | **HCX Intrasite Control** | Only in the cases named in 7.2, step 8 |
+
+**The gateway trap:** the appliance uses only the default gateway of the
+**Management** profile. If the ESX vMotion or replication VMkernels are in
+another subnet than the pool, the appliance needs a static route, which you set
+in the compute profile (7.2, step 7).
+
+**Check.** Every row of the address table exists as a profile on its own site,
+with the right MTU, and *IP Usage* shows 0 used.
+
+### 7.2 Compute profiles, on both sides
+
+The compute profile tells HCX which clusters it may migrate from or to, where
+to put its appliances, and which network profile each traffic type uses.
+Creating one deploys nothing: *"Creating a compute profile does not deploy the
+HCX appliances."* ([Compute Profile Considerations and Concepts][cpc]). Create
+one on the legacy side and one on the VCF 9.1 side.
+
+**Decide first: one compute profile or more?** One is enough when all clusters
+share the same vMotion and management networks and the same vDS. Clusters with
+**different** vMotion or management networks need their own compute profile, and
+each compute profile then gets its own service mesh, with its own appliances
+and IP addresses.
+
+**Interconnect → Compute Profiles → Create Compute Profile**
+
+1. **Name**, for example `CP-legacy` and `CP-vcf91`.
+2. **Services.** Tick the same set on both sides:
+
+   | Service | Tick for |
+   | --- | --- |
+   | **Hybrid Interconnect** | Always: it is the IX appliance the migrations run through |
+   | **Cross-cloud vMotion Migration** | HCX vMotion |
+   | **Bulk Migration** | Bulk |
+   | **Replication Assisted vMotion Migration** | RAV |
+   | **Network Extension** | Extending networks ([§8](#8-extend-networks)). Not possible when one of the sites is federated |
+   | **WAN Optimization** | Only on a slow link; costs 16 vCPU and 32 GB per site ([§3.3](#33-sizing)) |
+   | **OS Assisted Migration** | Only for non-vSphere sources |
+
+   The blog turns on the first four together for the main migration types
+   (Bulk, RAV, vMotion and Cold). A service that is missing on one side can't be turned on in the
+   service mesh. *Screen:* [Select Services][fig-cpsvc].
+3. **Service Resources:** the clusters whose VMs you migrate (legacy side) or
+   that receive them (VCF 9.1 side). VMs in a cluster that isn't selected
+   can't be migrated: *"migrations will fail"* ([concepts][cpc]).
+4. **Deployment Resources:** the cluster or resource pool and the datastore for
+   the IX and NE appliances, optionally a folder. With several selected, HCX
+   fills the first one before it uses the next. This can be a cluster that
+   isn't in step 3, as long as it reaches the VMkernel networks of the clusters
+   that are.
+5. **CPU and memory reservation:** TechDocs' best practice is **100 percent**.
+   Check that the cluster has that capacity free.
+6. **Management, Uplink, vMotion and vSphere Replication network:** select the
+   profile for each. Ticked traffic types are pre-selected; check them. For
+   replication, continue without a profile when it runs over management.
+7. **Static route,** only if the vMotion or replication VMkernels are in
+   another subnet than the pool: under **Advanced Configurations** of that
+   network ([network profile page][npcreate]).
+8. **HCX Intrasite Control** (only with Network Extension, optional). Left
+   empty, HCX makes its own isolated network on an NSX overlay transport zone.
+   Give it a dedicated network profile when that can't work:
+   - NSX is there but has **no overlay transport zone**: without a profile the
+     service mesh deployment fails ([compute profile page][cpcreate]).
+   - On 9.1.2, extending DVPG to DVPG with destination hosts that aren't NSX
+     Transport Nodes ([§8.2](#82-what-can-be-extended-and-what-to-keep-out)).
+9. **Guest network** (legacy side only, only with OS Assisted Migration).
+10. **Network Containers:** the vDS or NSX transport zone with the networks you
+    want to extend. It must span **all** hosts of the deployment cluster. Under
+    **Advanced Configurations** set the limit for NE appliances: **Unlimited**
+    unless you want to cap it. A limit lower than the count in the service mesh
+    blocks the deployment.
+11. **Pre-Deployment Validation:** fix the errors. **Review Connection Rules**
+    lists the firewall rules this profile needs, with your own addresses, and
+    **COPY ALL** exports them as JSON. Compare them with the firewall request
+    from [§3.4](#34-firewall-flows).
+12. **Finish.**
+
+*Screen:* [a finished compute profile][fig-cp].
+
+**Check.** Each side has a compute profile with the same services, the right
+clusters, and a network profile behind every traffic type.
+
+**Changing it later:** a change to a compute profile reaches the appliances
+only after a **Resync** of the service mesh.
+
+### 7.3 Site pair, from the legacy side
+
+The site pair is the control connection between the two managers, over TCP 443.
+Create it on the **source**: the legacy HCX Manager.
+
+1. **Versions:** both managers run HCX 9.x. HCX pairs 4.x with 9.x without a
+   warning, but it isn't supported ([§1.1](#11-both-sides-run-hcx-9x)).
+2. **Trust the certificate.** The destination needs a CA-signed certificate
+   that the legacy manager trusts, or its certificate must be trusted by hand.
+   On the legacy manager: `https://<fqdn>:9443` → **Administration** →
+   **Certificates** → **Trusted CA Certificates** → **Import** → **URL**, enter
+   the FQDN of the VCF 9.1 HCX Manager → **Apply**
+   ([import steps][certimport]).
+3. In the legacy HCX Manager (443): **Infrastructure → Sites → Paired Sites →
+   New Site Pair**.
+4. **Site Type:** VMware. **Authentication:** vCenter, or VCF SSO.
+5. Enter the **remote HCX URL** (`https://<vcf-9.1-hcx-fqdn>`) and an account
+   of the **destination**, not of the legacy vCenter. It must be in the HCX role
+   mapping there; `administrator@vsphere.local` is by default. VCF SSO asks for
+   a client ID and secret instead.
+6. **Create.**
+
+**Check.** The pair shows **Connected**, with the versions of the remote HCX,
+vCenter and NSX. *Screen:* [a connected site pair][fig-sp].
+
+One pair from the legacy side is enough for this migration. A second pair the
+other way round is only for starting migrations from the VCF 9.1 side too.
+
+### 7.4 Service mesh, from the legacy side
+
+The service mesh joins the two compute profiles and **deploys the appliances**
+on both sites. Create it on the source: *"A service mesh is always created on
+the source site."* ([service mesh page][smcreate]).
+
+**Before you start:** the site pair is Connected, the firewall is open
+([§3.4](#34-firewall-flows)), and the network profiles and the vDS or transport
+zone span every host in the deployment clusters.
+
+**Interconnect → Service Mesh → Create Service Mesh**
+
+1. **Sites:** the legacy site; the paired site fills in by itself.
+2. **Compute profiles:** the source one (`CP-legacy`) and the remote one
+   (`CP-vcf91`).
+3. **Services:** only what both compute profiles have, and what is licensed,
+   can be selected.
+4. **Uplink network profiles:** leave the override empty to use the ones from
+   the compute profiles. A mesh built on 9.1 (*enhanced*) takes one uplink per
+   site.
+5. **Uplink path MTU:** the smallest MTU on the path between the sites. Leave
+   the default only if you checked it end to end.
+6. **Network Extension Appliance Scale Out,** per vDS or transport zone:
+   - **Appliance count:** the default is **1**. HA needs at least **2** per
+     site ([§8.5](#85-high-availability-for-the-ne-appliances)); count one more
+     for every extra appliance from [§8.2](#82-what-can-be-extended-and-what-to-keep-out).
+     The limit in **both** compute profiles must be at least this number.
+   - **Extension mode:** one extension per vNIC, or several (enhanced
+     appliances). Overlay to overlay doesn't offer the single mode.
+   - **DHCP profile:** only if DHCP must cross the extension; not used for vDS
+     to vDS.
+7. **Traffic Engineering:**
+
+   | Option | Advice |
+   | --- | --- |
+   | **Application Path Resiliency** | Off, unless the firewall allows UDP 4500–4628 → 4500 between the sites |
+   | **TCP MSS Clamping** | Leave on (the default for a new 9.1 mesh) |
+   | **Encryption** for Network Extension and Migration | Leave on. It's greyed out as long as the uplink profile isn't marked secure (7.1) |
+
+   *Screen:* [Traffic Engineering][fig-smte].
+8. **Topology Preview:** check the sites, clusters and networks on both sides.
+9. **Name** (50 characters at most) and **Finish**. The name becomes the prefix
+   of the appliance VMs in both vCenters (the blog shows `<name>-IXE-I1`), so keep it short.
+
+Follow the deployment under **Tasks**. If it fails, look at the pool first: an
+address in use, or overlapping ranges between profiles (*"LR port creation
+failed"*, [§3.1](#31-names-and-addresses)).
+
+### 7.5 Check before you extend or migrate
+
+- [ ] **Interconnect → Service Mesh:** every service has a green mark
+      ([screen][fig-sm]).
+- [ ] **View Appliances:** IX and NE exist on both sides and their **tunnels
+      are up**. Down: UDP 4500 from the legacy uplink addresses to the VCF 9.1
+      uplink addresses.
+- [ ] **More → Run Diagnostics** is clean. It runs from the source site only,
+      takes a few minutes and blocks service mesh operations meanwhile. Don't
+      run Transport Analytics at the same time
+      ([Run Data Plane Diagnostics][diag]). A clean run doesn't prove
+      everything: closed 902 to the target hosts isn't noticed
+      ([§3.4](#34-firewall-flows)).
+- [ ] **Transport Analytics** afterwards, per uplink: is the bandwidth between
+      the sites what the wave planning assumes?
+- [ ] The addresses in use match the plan (*IP Usage* per network profile) and
+      there is spare left.
+- [ ] A **test VM** went there and back before the first wave
+      ([§10](#10-run-the-migration-waves)).
 
 ---
 
@@ -699,7 +962,7 @@ are NSX Transport Nodes. However, in order to extend networks without Transport
 Nodes, you have to create a DVPG-backed Network Profile and assign it to the HCX
 Intrasite Control network during the compute profile creation on the destination
 site."* So on 9.1.2, plan that extra network profile in [§3.2](#32-network-profiles)
-and the compute profile in [§7](#7-site-pair-profiles-and-service-mesh). The
+and the compute profile in [§7](#7-profiles-site-pair-and-service-mesh). The
 release notes don't say whether the "NSX 9.1 on both sites" condition in the
 table above changes as well; check [Requirements for Network Extension][nereq]
 for your build. TechDocs only, not tested.
@@ -736,7 +999,7 @@ extending more than 8 networks"*, or more than 7 with enhanced service mesh
 appliances, where *"a single vNIC of the appliance gets used for as many as
 128 extensions"* ([requirements][nereq]). One appliance *"can only connect to one vSphere
 Distributed Virtual Switch or NSX Transport Zone"* ([restrictions][nerestr]). Plan the NE
-appliance count per switch in the service mesh ([§7](#7-site-pair-profiles-and-service-mesh)).
+appliance count per switch in the service mesh ([§7](#7-profiles-site-pair-and-service-mesh)).
 
 **Other limits worth knowing** ([restrictions][nerestr]): *"VMware NSX Traceflow does not
 work with extended networks"*; an existing target segment with the same gateway
@@ -1118,6 +1381,23 @@ The 9.1.1 workbook no longer has the sheet.
 [monlim]: https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/workload-mobility/vmware-hcx-user-guide-vcf-9-0/extending-networks-with-vmware-hcx/hcx-network-extension-with-mobility-optimized-networking/limitations-for-mobility-optimized-networking.html
 [monconf]: https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/workload-mobility/vmware-hcx-user-guide-vcf-9-0/extending-networks-with-vmware-hcx/hcx-network-extension-with-mobility-optimized-networking/configuring-hcx-mobility-optimized-networking.html
 [monpolconf]: https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/workload-mobility/vmware-hcx-user-guide-vcf-9-0/extending-networks-with-vmware-hcx/hcx-network-extension-with-mobility-optimized-networking/configuring-policy-routes-for-mobility-optimized-networking.html
+[npcreate]: https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/workload-mobility/vmware-hcx-user-guide-vcf-9-0/configuring-and-managing-the-hcx-interconnect/about-the-hcx-service-mesh/configuring-the-hcx-service-mesh/create-a-network-profile.html
+[cpcreate]: https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/workload-mobility/vmware-hcx-user-guide-vcf-9-0/configuring-and-managing-the-hcx-interconnect/about-the-hcx-service-mesh/configuring-the-hcx-service-mesh/create-a-compute-profile.html
+[smcreate]: https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/workload-mobility/vmware-hcx-user-guide-vcf-9-0/configuring-and-managing-the-hcx-interconnect/about-the-hcx-service-mesh/configuring-the-hcx-service-mesh/create-a-service-mesh-for-vsphere-based-site-pairs.html
+[diag]: https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/workload-mobility/vmware-hcx-user-guide-vcf-9-0/configuring-and-managing-the-hcx-interconnect/about-the-hcx-service-mesh/configuring-the-hcx-service-mesh/understanding-data-plane-diagnostics/run-data-plane-diagnostics.html
+[smabout]: https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/workload-mobility/vmware-hcx-user-guide-vcf-9-0/configuring-and-managing-the-hcx-interconnect/about-the-hcx-service-mesh.html
+[spcreate]: https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/workload-mobility/vmware-hcx-user-guide-vcf-9-0/creating-and-managing-site-pairs/add-a-site-pair.html
+[certimport]: https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/workload-mobility/vmware-hcx-user-guide-vcf-9-0/managing-ca-and-self-signed-certificates/importing-trusted-certificates-from-a-remote-site.html
+[hcxconf]: https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/workload-mobility/vmware-hcx-user-guide-vcf-9-0/installing-the-hcx-manager-appliance/activate-and-configure-hcx-cloud-manager.html
+[cpc]: https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/workload-mobility/getting-started-with-vmware-hcx-vcf-9-0/hcx-deployment-considerations/compute-profile-considerations-and-concepts.html
+[fig-type]: https://blogs.vmware.com/cloud-foundation/wp-content/uploads/sites/75/2026/06/legacy-instance-type.png
+[fig-np]: https://blogs.vmware.com/cloud-foundation/wp-content/uploads/sites/75/2026/07/hcx-network-profile-mgmt.png
+[fig-np3]: https://blogs.vmware.com/cloud-foundation/wp-content/uploads/sites/75/2026/07/hcx-all-network-profiles.png
+[fig-cpsvc]: https://blogs.vmware.com/cloud-foundation/wp-content/uploads/sites/75/2026/07/hcx-compute-profile-services.png
+[fig-cp]: https://blogs.vmware.com/cloud-foundation/wp-content/uploads/sites/75/2026/07/hcx-compute-profile-summary.png
+[fig-sp]: https://blogs.vmware.com/cloud-foundation/wp-content/uploads/sites/75/2026/07/hcx-site-pair-established.png
+[fig-smte]: https://blogs.vmware.com/cloud-foundation/wp-content/uploads/sites/75/2026/07/hcx-service-mesh-traffic-engineering.png
+[fig-sm]: https://blogs.vmware.com/cloud-foundation/wp-content/uploads/sites/75/2026/07/hcx-service-mesh-status-green.png
 [whatsnew]: https://techdocs.broadcom.com/us/en/vmware-cis/vcf/vcf-9-0-and-later/9-1/release-notes/vmware-cloud-foundation-9-1-0-0-release-notes/what-s-new/whats-new-vcf-ops.html
 [blog1]: https://blogs.vmware.com/cloud-foundation/2026/06/26/vcf-9-operations-hcx-deployment-part-1/
 [blog2]: https://blogs.vmware.com/cloud-foundation/2026/07/13/vcf-9-operations-hcx-service-mesh-part-2/
