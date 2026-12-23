@@ -1,5 +1,15 @@
 # Changelog
 
+## v7.5.7 – 2026-12-23
+- **docs/38: the IX takes two management addresses (#514).** Field-verified on
+  HCX 9.1.2.0: two addresses in the same subnet per IX, on both sites, where
+  TechDocs counts one. §3.1 describes it and advises one extra address per IX
+  in the management pool; the minimum variant goes from 3 to 4 addresses per
+  site.
+- **docs/38 §12: service mesh stuck on the mobility agent step (#514).** The
+  symptom, the log line (HBR on TCP 8123) and the test. Field-seen, the final
+  cause is still open.
+
 ## v7.5.6 – 2026-12-23
 - **docs/38: the minimum variant (#514).** New under *The setup in short*: when
   the VM VLANs exist on both platforms, no Network Extension is needed. Two VMs

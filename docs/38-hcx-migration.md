@@ -19,7 +19,8 @@ is still a manual OVA install.
 > 2026-12-07, and again against Network Profile Considerations and Concepts
 > (Last Updated 2026-12-17) on 2026-12-21. §5 and §7 (the setup) were rewritten
 > from the TechDocs wizard pages and blog parts 1 and 2 on 2026-12-23. **Not lab- or
-> field-verified in this repo.** Where a step comes from the blog series rather
+> field-verified in this repo,** except where a line says *Field-seen* or
+> *Field-verified*. Where a step comes from the blog series rather
 > than TechDocs, it says so. HCX changes quickly between releases, so re-check
 > the [Interoperability Matrix][interop] and the release notes before you start.
 
@@ -56,7 +57,7 @@ over: skip [§8](#8-extend-networks). What is left, **per site**:
 | **VMs** | **2:** HCX Manager and one IX (4 in total) |
 | **Resources** | 12 vCPU, 18 GB memory, 66.5 GB disk ([§3.3](#33-sizing)) |
 | **Network profiles** | **2:** Management + Uplink + vSphere Replication on one network, and vMotion |
-| **IP addresses** | **3:** one for the HCX Manager, two for the IX. With a spare per pool: 5 ([§3.1](#31-names-and-addresses)) |
+| **IP addresses** | **4:** one for the HCX Manager, three for the IX (two on the shared network, one for vMotion). With spare: 7. TechDocs counts one less for the IX, see [the IX takes two](#the-ix-takes-two-management-addresses) |
 | **Compute profile** | **1,** with Hybrid Interconnect, Cross-cloud vMotion, Bulk and RAV. Network Extension stays off, so the Intrasite Control and Network Containers steps don't apply |
 | **Service mesh** | **1** for both sites together, created on the legacy side |
 | **NSX on the legacy HCX Manager** | Not registered |
@@ -271,6 +272,30 @@ How addresses are consumed:
 - *"When service mesh is deployed, every network profile that is included in
   the compute profile configuration is used."*
 
+##### The IX takes two management addresses
+
+**Field-verified on HCX 9.1.2.0 (2026-12-23):** in a new service mesh the IX on
+**both** sites had **two** addresses in the **same subnet**, where the rules
+above give one. There was only **one network profile,** used for every traffic
+type, so both came from the same pool. The Appliances tab showed them as:
+
+| Address | Tags |
+| --- | --- |
+| First | vSphere Replication, **Management Control**, Uplink, vMotion |
+| Second | **Management** |
+
+SGW and SDR had one address each. The TechDocs pages read for this guide don't
+mention the second address or the name *Management Control*. A second mesh, built
+without WAN Optimization and OS Assisted Migration, gave two addresses again, so
+it doesn't come from those services. The Mobility Agent host that HCX adds to
+vCenter uses the **Management Control** address. There was no NE, so whether an
+NE does the same is not known.
+
+**Our advice:** reserve **one extra address per IX** in the management pool, on
+both sites, and open the management flows of the IX
+([§3.4](#34-firewall-flows)) for both addresses. The tables below use the
+TechDocs count, without this extra address.
+
 What each traffic type is for:
 
 | Traffic type | Connects the appliance to | What runs over it |
@@ -304,7 +329,8 @@ Count per site, and per service mesh:
    standalone, HA Active, and HA Standby appliances"*, [System
    Requirements][sysreq]); OSAM appliances if you use OSAM.
 2. **Per pool:** one IP for every appliance that uses that network profile.
-   Traffic types that share a profile share the IP.
+   Traffic types that share a profile share the IP. Add **one per IX** in the
+   management pool ([why](#the-ix-takes-two-management-addresses)).
 3. **Add spare.** During an upgrade or redeploy *"a second appliance is
    created for operation"* ([System Requirements][sysreq]). The page says
    that about storage and doesn't say whether the second appliance takes pool
@@ -1403,6 +1429,7 @@ When everything has moved:
 | Tier-1s in user-created NSX projects aren't selectable for NE | [KB 378638](https://knowledge.broadcom.com/external/article/378638/hcx-unable-to-select-the-destination-fi.html) |
 | *"Storage not accessible error observed"* during initial sync, diagnostics clean: 902 closed from the IX to the target hosts | [KB 432334](https://knowledge.broadcom.com/external/article/432334), [§3.4](#34-firewall-flows) |
 | *"Thumbprint exchange with HBR server … failed"*: proxy without local exclusions | [KB 402723](https://knowledge.broadcom.com/external/article/402723), [§5](#5-deploy-hcx-on-the-legacy-side) |
+| Service mesh stays on *"Configuring mobility agent host"* or *"Persisting the mobility agent config to appliance"* without an error, while the Mobility Agent host is Connected in vCenter. In `/common/logs/admin/app.log` on the HCX Manager: `Error connecting to HBR server <IX>:8123 ... SocketTimeoutException on method [addEsxIdentity]`. Test TCP 8123 from the HCX Manager to its own IX. Restarting `hbrsrv` on the IX made 8123 answer again; whether that solves it for good is still open | Field-seen on 9.1.2.0 with several hundred ESX hosts, 2026-12-23 |
 | Licensing symptoms on 9.x | [§6](#6-licensing-the-legacy-side-inherits) |
 
 HCX is FIPS 140-3 certified as of 9.1 ([What's new: VCF Operations 9.1][whatsnew]).
