@@ -77,8 +77,9 @@ Connect-VIServer -Server <vcenter-fqdn> -Credential (Get-Credential)
 ```
 
 - For the fleet-side checks: an account in VCF Operations, and the read-only
-  scripts from [`tools/`](https://vcf-planning.hollebollevsan.nl/scripts/)
-  (`Get-VCFBackupConfig.ps1`, `Get-VCFCredentials.ps1`). They change nothing.
+  scripts [`Get-VCFBackupConfig.ps1`](https://vcf-planning.hollebollevsan.nl/scripts/Get-VCFBackupConfig.ps1)
+  and [`Get-VCFCredentials.ps1`](https://vcf-planning.hollebollevsan.nl/scripts/Get-VCFCredentials.ps1).
+  They change nothing.
 
 All checks are read-only, except the test message in 12b and 15. Fixes are
 in the build guide linked per check.

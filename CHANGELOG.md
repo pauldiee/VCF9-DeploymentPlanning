@@ -1,5 +1,9 @@
 # Changelog
 
+## v7.5.9 – 2026-12-24
+- **docs/43: script links fixed (#515).** The link went to the scripts folder,
+  which has no page (404); it now goes to the two scripts themselves.
+
 ## v7.5.8 – 2026-12-24
 - **docs/38 §12: the stuck mobility agent step is solved (#514).** The service
   mesh finished once HBR (TCP 8123) answered on the IX of both sites, after a
