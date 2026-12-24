@@ -1,5 +1,11 @@
 # Changelog
 
+## v7.5.8 – 2026-12-24
+- **docs/38 §12: the stuck mobility agent step is solved (#514).** The service
+  mesh finished once HBR (TCP 8123) answered on the IX of both sites, after a
+  restart of `hbrsrv`. Field-verified on HCX 9.1.2.0; why the service stopped
+  answering is not known.
+
 ## v7.5.7 – 2026-12-23
 - **docs/38: the IX takes two management addresses (#514).** Field-verified on
   HCX 9.1.2.0: two addresses in the same subnet per IX, on both sites, where
